@@ -1,0 +1,6 @@
+{
+  "name": "Palash Enterprise",
+  "description": "Enterprise Management System for Palash Enterprise with secure login and unified dashboards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

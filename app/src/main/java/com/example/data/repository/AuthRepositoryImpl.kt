@@ -22,7 +22,7 @@ class AuthRepositoryImpl : AuthRepository {
         if (username.trim() == expectedUser && password == expectedPass) {
             val fullName = when (userRole) {
                 UserRole.SUPER_ADMIN -> "Rajesh Palash (Director)"
-                UserRole.ADMIN -> "Vikram Sharma (General Manager)"
+                UserRole.ADMIN -> "Vikrant Sharma (General Manager)"
                 UserRole.SUPPLY_MANAGER -> "Arun Patel (Logistics Head)"
                 UserRole.SALES_MANAGER -> "Neha Roy (Regional Sales)"
                 UserRole.STOCK_MANAGER -> "Sanjay Gupta (Stock Controller)"

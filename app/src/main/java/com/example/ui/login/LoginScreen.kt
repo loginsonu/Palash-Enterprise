@@ -58,7 +58,7 @@ fun LoginScreen(
         if (uiState is LoginUiState.Success) {
             val user = (uiState as LoginUiState.Success).user
             viewModel.resetState()
-            if (user.role == UserRole.ADMIN) {
+            if (user.role == UserRole.ADMIN || user.role == UserRole.SUPER_ADMIN) {
                 onNavigateToAdminDashboard(user)
             } else {
                 onNavigateToOtherDashboard(user.role, user.username, user.fullName)

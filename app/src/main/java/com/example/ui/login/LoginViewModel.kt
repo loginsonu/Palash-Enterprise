@@ -21,7 +21,7 @@ sealed interface LoginUiState {
 
 class LoginViewModel(private val loginUseCase: LoginUseCase) : ViewModel() {
 
-    private val _selectedRole = MutableStateFlow(UserRole.ADMIN)
+    private val _selectedRole = MutableStateFlow(UserRole.SUPPLIER)
     val selectedRole: StateFlow<UserRole> = _selectedRole.asStateFlow()
 
     private val _username = MutableStateFlow("")

@@ -1,0 +1,13 @@
+package com.example.domain.repository
+
+import com.example.domain.model.PurchaseOrder
+import com.example.domain.model.SupplierProfile
+import kotlinx.coroutines.flow.StateFlow
+
+interface PurchaseOrderRepository {
+    fun getPurchaseOrders(): StateFlow<List<PurchaseOrder>>
+    fun getSupplierProfile(): StateFlow<SupplierProfile>
+    suspend fun uploadChallan(orderId: String, fileName: String, pmName: String, smName: String)
+    suspend fun generateBill(orderId: String, invoiceNo: String)
+    suspend fun updateProfile(updated: SupplierProfile)
+}

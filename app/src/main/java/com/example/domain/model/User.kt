@@ -3,12 +3,7 @@ package com.example.domain.model
 import java.io.Serializable
 
 enum class UserRole(val displayName: String) {
-    SUPER_ADMIN("Super Admin"),
-    ADMIN("Admin"),
-    SUPPLY_MANAGER("Supply Manager"),
-    SALES_MANAGER("Sales Manager"),
-    STOCK_MANAGER("Stock Manager"),
-    CASHIER("Cashier");
+    SUPPLIER("Supplier / Vendor");
 
     companion object {
         fun fromDisplayName(name: String): UserRole? {

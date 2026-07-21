@@ -20,22 +20,8 @@ class AuthRepositoryImpl : AuthRepository {
         val expectedPass = roleCredentials.second
 
         if (username.trim() == expectedUser && password == expectedPass) {
-            val fullName = when (userRole) {
-                UserRole.SUPER_ADMIN -> "Rajesh Palash (Director)"
-                UserRole.ADMIN -> "Vikrant Sharma (General Manager)"
-                UserRole.SUPPLY_MANAGER -> "Arun Patel (Logistics Head)"
-                UserRole.SALES_MANAGER -> "Neha Roy (Regional Sales)"
-                UserRole.STOCK_MANAGER -> "Sanjay Gupta (Stock Controller)"
-                UserRole.CASHIER -> "Priya Nair (Cashier Main)"
-            }
-            val email = when (userRole) {
-                UserRole.SUPER_ADMIN -> "rajesh@palashenterprise.com"
-                UserRole.ADMIN -> "vikram@palashenterprise.com"
-                UserRole.SUPPLY_MANAGER -> "arun.supply@palashenterprise.com"
-                UserRole.SALES_MANAGER -> "neha.sales@palashenterprise.com"
-                UserRole.STOCK_MANAGER -> "sanjay.stock@palashenterprise.com"
-                UserRole.CASHIER -> "priya.cash@palashenterprise.com"
-            }
+            val fullName = "Rajesh Verma (Palash Agro)"
+            val email = "supplier@palashagro.com"
 
             return Result.success(
                 User(
@@ -51,13 +37,6 @@ class AuthRepositoryImpl : AuthRepository {
     }
 
     override suspend fun getDemoCredentials(role: UserRole): Pair<String, String> {
-        return when (role) {
-            UserRole.SUPER_ADMIN -> Pair("superadmin", "admin123")
-            UserRole.ADMIN -> Pair("admin", "admin123")
-            UserRole.SUPPLY_MANAGER -> Pair("supply", "supply123")
-            UserRole.SALES_MANAGER -> Pair("sales", "sales123")
-            UserRole.STOCK_MANAGER -> Pair("stock", "stock123")
-            UserRole.CASHIER -> Pair("cashier", "cashier123")
-        }
+        return Pair("vendor", "vendor123")
     }
 }

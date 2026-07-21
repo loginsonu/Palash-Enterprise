@@ -58,11 +58,7 @@ fun LoginScreen(
         if (uiState is LoginUiState.Success) {
             val user = (uiState as LoginUiState.Success).user
             viewModel.resetState()
-            if (user.role == UserRole.ADMIN || user.role == UserRole.SUPER_ADMIN) {
-                onNavigateToAdminDashboard(user)
-            } else {
-                onNavigateToOtherDashboard(user.role, user.username, user.fullName)
-            }
+            onNavigateToAdminDashboard(user)
         }
     }
 
@@ -190,90 +186,41 @@ fun LoginScreen(
                         }
                     }
 
-                    // User Type DROPDOWN selection
+                    // User Type Static Label
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "User Type",
+                            text = "Portal User Type",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
 
-                        ExposedDropdownMenuBox(
-                            expanded = isDropdownExpanded,
-                            onExpandedChange = { isDropdownExpanded = it },
-                            modifier = Modifier.fillMaxWidth().testTag("usertype_dropdown_box")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            TextField(
-                                value = selectedRole.displayName,
-                                onValueChange = {},
-                                readOnly = true,
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isDropdownExpanded) },
-                                leadingIcon = {
-                                    val leadingIconChoice = when (selectedRole) {
-                                        UserRole.SUPER_ADMIN -> Icons.Default.SupervisorAccount
-                                        UserRole.ADMIN -> Icons.Default.AdminPanelSettings
-                                        UserRole.SUPPLY_MANAGER -> Icons.Default.LocalShipping
-                                        UserRole.SALES_MANAGER -> Icons.Default.QueryStats
-                                        UserRole.STOCK_MANAGER -> Icons.Default.Warehouse
-                                        UserRole.CASHIER -> Icons.Default.PointOfSale
-                                    }
-                                    Icon(
-                                        imageVector = leadingIconChoice,
-                                        contentDescription = "Role Icon",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                },
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.White,
-                                    unfocusedContainerColor = Color.White,
-                                    disabledContainerColor = Color.White,
-                                    focusedTextColor = Color(0xFF1C1B1F),
-                                    unfocusedTextColor = Color(0xFF1C1B1F),
-                                    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedIndicatorColor = Color(0xFFC4C6D0)
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable, true)
-                                    .fillMaxWidth()
-                                    .testTag("usertype_dropdown_input")
+                            Icon(
+                                imageVector = Icons.Default.Storefront,
+                                contentDescription = "Role Icon",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
                             )
-
-                            ExposedDropdownMenu(
-                                expanded = isDropdownExpanded,
-                                onDismissRequest = { isDropdownExpanded = false },
-                                modifier = Modifier.background(Color.White)
-                            ) {
-                                UserRole.entries.forEach { role ->
-                                    val rowIcon = when (role) {
-                                        UserRole.SUPER_ADMIN -> Icons.Default.SupervisorAccount
-                                        UserRole.ADMIN -> Icons.Default.AdminPanelSettings
-                                        UserRole.SUPPLY_MANAGER -> Icons.Default.LocalShipping
-                                        UserRole.SALES_MANAGER -> Icons.Default.QueryStats
-                                        UserRole.STOCK_MANAGER -> Icons.Default.Warehouse
-                                        UserRole.CASHIER -> Icons.Default.PointOfSale
-                                    }
-
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = rowIcon,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(12.dp))
-                                                Text(text = role.displayName, color = Color(0xFF1C1B1F))
-                                            }
-                                        },
-                                        onClick = {
-                                            viewModel.updateRole(role)
-                                            isDropdownExpanded = false
-                                        }
-                                    )
-                                }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Supplier / Vendor Portal",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "Authorized access only",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
                             }
                         }
                     }

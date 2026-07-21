@@ -1,9 +1,10 @@
 package com.example.ui.dashboard
 
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,26 +20,28 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.repository.ProductRegistration
-import com.example.data.repository.RegistrationStore
-import com.example.data.repository.SupplierRegistration
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.launch
+import androidx.compose.foundation.BorderStroke
+import com.example.domain.model.Product
+import com.example.domain.model.PurchaseOrder
+import com.example.domain.model.SupplierProfile
+import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminDashboardScreen(
+    viewModel: DashboardViewModel,
     username: String,
     fullName: String,
     email: String,
@@ -46,753 +49,374 @@ fun AdminDashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val isSuperAdmin = username.equals("superadmin", ignoreCase = true)
+    
+    // Collecting states from the ViewModel
+    val productsList by viewModel.products.collectAsState()
+    val purchaseOrders by viewModel.purchaseOrders.collectAsState()
+    val supplierProfile by viewModel.supplierProfile.collectAsState()
 
-    // Collect reactive state flows from the central registration data store
-    val suppliersList by RegistrationStore.suppliers.collectAsState()
-    val productsList by RegistrationStore.products.collectAsState()
+    // Screen-level state
+    var selectedTab by remember { mutableStateOf(0) } // 0 = Products, 1 = Purchase Orders
+    var selectedProductFilter by remember { mutableStateOf(0) } // 0 = Pending, 1 = Approved, 2 = Rejected
+    var selectedApprovedSubFilter by remember { mutableStateOf(0) } // 0 = All, 1 = Pending Negotiation, 2 = Approved Negotiation, 3 = Rejected Negotiation
+    
+    // Modals controllers
+    var showProfileDialog by remember { mutableStateOf(false) }
+    var selectedPOForAction by remember { mutableStateOf<PurchaseOrder?>(null) }
+    var activePOActionType by remember { mutableStateOf<String?>(null) } // "upload_challan", "generate_bill"
 
-    // Dialog state management
-    var activeModalType by remember { mutableStateOf<String?>(null) } // "supplier_registration", "product_registration"
+    // Form states - Upload Challan
+    var challanFileName by remember { mutableStateOf("") }
+    var pmSignature by remember { mutableStateOf("") }
+    var smSignature by remember { mutableStateOf("") }
+    
+    // Form states - Camera & Gallery selections
+    var challanUploadSource by remember { mutableStateOf<String?>(null) } // null, "camera", "gallery"
+    var selectedGalleryFile by remember { mutableStateOf<String?>(null) }
+    var selectedGalleryFileType by remember { mutableStateOf<String?>(null) }
+    var isCameraCaptured by remember { mutableStateOf(false) }
+    var isScanningMode by remember { mutableStateOf(false) }
 
-    // Form inputs: Supplier Registration
-    var supName by remember { mutableStateOf("") }
-    var supContact by remember { mutableStateOf("") }
-    var supPhone by remember { mutableStateOf("") }
-    var supEmail by remember { mutableStateOf("") }
-    var supAddress by remember { mutableStateOf("") }
-    var supError by remember { mutableStateOf("") }
+    // Form states - Submit Bill
+    var invoiceNumber by remember { mutableStateOf("") }
 
-    // Form inputs: Product Registration
-    var prodNameReg by remember { mutableStateOf("") }
-    var prodCategoryReg by remember { mutableStateOf("") }
-    var prodPriceReg by remember { mutableStateOf("") }
-    var prodStockReg by remember { mutableStateOf("") }
-    var prodSupplierReg by remember { mutableStateOf("") }
-    var prodError by remember { mutableStateOf("") }
-    var showSupplierDropdown by remember { mutableStateOf(false) }
-
-    val currentDateStr = remember {
-        SimpleDateFormat("EEE, dd MMM yyyy", Locale.getDefault()).format(Date())
+    // ActivityResult launchers for real Camera and Gallery actions
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let {
+            val fileName = uri.lastPathSegment ?: "gallery_file"
+            val extension = if (fileName.contains(".")) "" else ".pdf"
+            challanFileName = "$fileName$extension"
+            selectedGalleryFile = challanFileName
+            selectedGalleryFileType = if (challanFileName.lowercase().endsWith(".pdf")) "pdf" else "image"
+            challanUploadSource = "gallery"
+        }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-        ) {
-            // 1. Profile / Header bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp)
-                    .testTag("admin_profile_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(MaterialTheme.colorScheme.primary, Color(0xFF0288D1))
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = fullName.split(" ").mapNotNull { it.firstOrNull() }.joinToString("").take(2).uppercase(),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = fullName,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF00B09B))
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (isSuperAdmin) "Super Admin Portal  •  $currentDateStr" else "Admin Portal  •  $currentDateStr",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                IconButton(
-                    onClick = onLogout,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .testTag("logout_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Logout,
-                        contentDescription = "Log out",
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-
-            HorizontalDivider(color = Color(0xFFC4C6D0).copy(alpha = 0.5f))
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Scrollable Content
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // 2. Welcome Banner
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isSuperAdmin) Color(0xFFEDE7F6) else Color(0xFFE3F2FD)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isSuperAdmin) "Welcome back, Director!" else "Welcome back, General Manager!",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (isSuperAdmin) Color(0xFF5E35B1) else Color(0xFF005FB0)
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = if (isSuperAdmin) {
-                                    "Logged in as @$username. You have pending registration approval authorities for corporate supply lines and active products."
-                                } else {
-                                    "Logged in as @$username. Register new wholesalers and inventory catalogs directly. Submitted profiles require Director approval."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                                lineHeight = 16.sp
-                            )
-                        }
-                        Icon(
-                            imageVector = if (isSuperAdmin) Icons.Default.SupervisorAccount else Icons.Default.VerifiedUser,
-                            contentDescription = null,
-                            tint = if (isSuperAdmin) Color(0xFF5E35B1) else Color(0xFF0D47A1),
-                            modifier = Modifier
-                                .size(48.dp)
-                                .padding(start = 8.dp)
-                        )
-                    }
-                }
-
-                // ------------------------------------
-                // CASE A: ADMIN DASHBOARD (REGISTRATION LAUNCHERS)
-                // ------------------------------------
-                if (!isSuperAdmin) {
-                    Text(
-                        text = "Registration & Data Ingestion",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
-                    )
-
-                    // Two explicit, beautiful registration launchers
-                    ActionLauncherCard(
-                        title = "Supplier Registration Form",
-                        description = "Register new wholesale farmers and chemical-free grain suppliers.",
-                        icon = Icons.Default.Business,
-                        badgeText = "${suppliersList.size} Total",
-                        color = Color(0xFF512DA8),
-                        onClick = {
-                            supName = ""
-                            supContact = ""
-                            supPhone = ""
-                            supEmail = ""
-                            supAddress = ""
-                            supError = ""
-                            activeModalType = "supplier_registration"
-                        }
-                    )
-
-                    ActionLauncherCard(
-                        title = "Product Registration Form",
-                        description = "Add catalog lines, prices, categories, and map to approved suppliers.",
-                        icon = Icons.Default.ShoppingBag,
-                        badgeText = "${productsList.size} Catalog",
-                        color = Color(0xFF00796B),
-                        onClick = {
-                            prodNameReg = ""
-                            prodCategoryReg = ""
-                            prodPriceReg = ""
-                            prodStockReg = ""
-                            prodSupplierReg = suppliersList.firstOrNull { it.isApproved }?.name ?: ""
-                            prodError = ""
-                            activeModalType = "product_registration"
-                        }
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Admin view of local registration directories
-                    Text(
-                        text = "Your Submitted Records Directory",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                    )
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, Color(0xFFC4C6D0).copy(alpha = 0.3f))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Suppliers Submissions (${suppliersList.size})",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            if (suppliersList.isEmpty()) {
-                                Text(
-                                    text = "No suppliers registered yet.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.secondary
-                                )
-                            } else {
-                                suppliersList.forEach { supplier ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = supplier.name,
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "Contact: ${supplier.contactPerson} | ID: ${supplier.id}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.secondary
-                                            )
-                                        }
-                                        Badge(
-                                            containerColor = if (supplier.isApproved) Color(0xFFE8F5E9) else Color(0xFFFFF3E0),
-                                            contentColor = if (supplier.isApproved) Color(0xFF2E7D32) else Color(0xFFE65100)
-                                        ) {
-                                            Text(
-                                                text = if (supplier.isApproved) "Approved" else "Pending Director",
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                    HorizontalDivider(color = Color(0xFFC4C6D0).copy(alpha = 0.2f))
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Text(
-                                text = "Products Submissions (${productsList.size})",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            if (productsList.isEmpty()) {
-                                Text(
-                                    text = "No products registered yet.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.secondary
-                                )
-                            } else {
-                                productsList.forEach { product ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = product.name,
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "Category: ${product.category} | ₹${product.price} | Stock: ${product.stock}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.secondary
-                                            )
-                                        }
-                                        Badge(
-                                            containerColor = if (product.isApproved) Color(0xFFE8F5E9) else Color(0xFFFFF3E0),
-                                            contentColor = if (product.isApproved) Color(0xFF2E7D32) else Color(0xFFE65100)
-                                        ) {
-                                            Text(
-                                                text = if (product.isApproved) "Approved" else "Pending Director",
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                    HorizontalDivider(color = Color(0xFFC4C6D0).copy(alpha = 0.2f))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ------------------------------------
-                // CASE B: SUPER ADMIN PORTAL (APPROVAL PANEL)
-                // ------------------------------------
-                if (isSuperAdmin) {
-                    val pendingSuppliers = suppliersList.filter { !it.isApproved }
-                    val pendingProducts = productsList.filter { !it.isApproved }
-
-                    // Overview / Action Cards for Super Admin
-                    Text(
-                        text = "Super Admin Actions",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
-                    )
-
-                    // Two columns of elegant action cards
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        SuperAdminMetricCard(
-                            title = "Supplier Approvals",
-                            subtitle = "${pendingSuppliers.size} Pending Review",
-                            icon = Icons.Default.Business,
-                            color = Color(0xFF5E35B1),
-                            modifier = Modifier.weight(1f)
-                        )
-                        SuperAdminMetricCard(
-                            title = "Product Approvals",
-                            subtitle = "${pendingProducts.size} Pending Audit",
-                            icon = Icons.Default.ShoppingBag,
-                            color = Color(0xFF00796B),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        SuperAdminMetricCard(
-                            title = "View Reports",
-                            subtitle = "Logs & Audits (Later)",
-                            icon = Icons.Default.Assessment,
-                            color = Color(0xFF607D8B),
-                            isLocked = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        SuperAdminMetricCard(
-                            title = "System Settings",
-                            subtitle = "Access & Config (Later)",
-                            icon = Icons.Default.Settings,
-                            color = Color(0xFF78909C),
-                            isLocked = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "Awaiting Verification & Approvals",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
-                    )
-
-                    // 1. Pending Suppliers
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, Color(0xFF5E35B1).copy(alpha = 0.3f))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Pending Suppliers (${pendingSuppliers.size})",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color(0xFF5E35B1)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFEDE7F6))
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = "Verifying",
-                                        color = Color(0xFF5E35B1),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            if (pendingSuppliers.isEmpty()) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        tint = Color(0xFF2E7D32),
-                                        modifier = Modifier.size(36.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "No pending suppliers to approve.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
-                                }
-                            } else {
-                                pendingSuppliers.forEach { supplier ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 8.dp)
-                                            .background(
-                                                MaterialTheme.colorScheme.background,
-                                                shape = RoundedCornerShape(8.dp)
-                                            )
-                                            .padding(12.dp)
-                                    ) {
-                                        Text(
-                                            text = supplier.name,
-                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = "ID: ${supplier.id} | Representative: ${supplier.contactPerson}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                        Text(
-                                            text = "Phone: ${supplier.phone} | Email: ${supplier.email}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                        Text(
-                                            text = "Address: ${supplier.address}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-
-                                        Spacer(modifier = Modifier.height(10.dp))
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Button(
-                                                onClick = {
-                                                    RegistrationStore.approveSupplier(supplier.id)
-                                                    Toast.makeText(context, "Approved Supplier: ${supplier.name}", Toast.LENGTH_SHORT).show()
-                                                },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("APPROVE", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
-                                            }
-
-                                            Button(
-                                                onClick = {
-                                                    RegistrationStore.rejectSupplier(supplier.id)
-                                                    Toast.makeText(context, "Rejected Supplier: ${supplier.name}", Toast.LENGTH_SHORT).show()
-                                                },
-                                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                Icon(imageVector = Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("REJECT", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. Pending Products
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, Color(0xFF5E35B1).copy(alpha = 0.3f))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Pending Products (${pendingProducts.size})",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color(0xFF5E35B1)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFEDE7F6))
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = "Auditing",
-                                        color = Color(0xFF5E35B1),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            if (pendingProducts.isEmpty()) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        tint = Color(0xFF2E7D32),
-                                        modifier = Modifier.size(36.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "No pending products to approve.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
-                                }
-                            } else {
-                                pendingProducts.forEach { product ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 8.dp)
-                                            .background(
-                                                MaterialTheme.colorScheme.background,
-                                                shape = RoundedCornerShape(8.dp)
-                                            )
-                                            .padding(12.dp)
-                                    ) {
-                                        Text(
-                                            text = product.name,
-                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = "ID: ${product.id} | Category: ${product.category}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                        Text(
-                                            text = "Supplier: ${product.supplierName}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = Color(0xFF0D47A1),
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                        ) {
-                                            Text(
-                                                text = "Price: ₹${product.price}",
-                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                                color = Color(0xFF2E7D32)
-                                            )
-                                            Text(
-                                                text = "Stock: ${product.stock} bags",
-                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-
-                                        Spacer(modifier = Modifier.height(10.dp))
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Button(
-                                                onClick = {
-                                                    RegistrationStore.approveProduct(product.id)
-                                                    Toast.makeText(context, "Approved Catalog Item: ${product.name}", Toast.LENGTH_SHORT).show()
-                                                },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("APPROVE", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
-                                            }
-
-                                            Button(
-                                                onClick = {
-                                                    RegistrationStore.rejectProduct(product.id)
-                                                    Toast.makeText(context, "Rejected Product: ${product.name}", Toast.LENGTH_SHORT).show()
-                                                },
-                                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                Icon(imageVector = Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("REJECT", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Approved Directories for Super Admin Reference
-                    Text(
-                        text = "Approved Enterprise Directory",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                    )
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, Color(0xFFC4C6D0).copy(alpha = 0.3f))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Approved Distributors",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Color(0xFF2E7D32)
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            val approvedSups = suppliersList.filter { it.isApproved }
-                            if (approvedSups.isEmpty()) {
-                                Text("No approved distributors.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            } else {
-                                approvedSups.forEach { sup ->
-                                    Text("• ${sup.name} (${sup.contactPerson}) - ${sup.id}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            Text(
-                                text = "Approved Catalog Products",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Color(0xFF2E7D32)
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            val approvedProds = productsList.filter { it.isApproved }
-                            if (approvedProds.isEmpty()) {
-                                Text("No approved retail items.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            } else {
-                                approvedProds.forEach { prod ->
-                                    Text("• ${prod.name} (₹${prod.price}) [Qty: ${prod.stock}]", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(30.dp))
-            }
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap != null) {
+            val poId = selectedPOForAction?.id ?: "PO"
+            challanFileName = "camera_capture_${poId}.jpg"
+            isCameraCaptured = true
+            challanUploadSource = "camera"
+            isScanningMode = false
         }
+    }
 
-        // ------------------------------------
-        // OVERLAYS / DIALOGS FOR REGISTRATION FORMS
-        // ------------------------------------
-        activeModalType?.let { type ->
-            AlertDialog(
-                onDismissRequest = { activeModalType = null },
-                containerColor = MaterialTheme.colorScheme.surface,
+    // Handlers for notifications from ViewModel
+    LaunchedEffect(viewModel) {
+        viewModel.successFlow.collectLatest { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.errorFlow.collectLatest { err ->
+            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
                 title = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column {
+                        Text(
+                            text = "Dashboard",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Text(
+                            text = supplierProfile.companyName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                },
+                actions = {
+                    // Profile Icon Button - Extremely clean and native UI placement
+                    IconButton(
+                        onClick = { showProfileDialog = true },
+                        modifier = Modifier.testTag("profile_button")
                     ) {
                         Icon(
-                            imageVector = if (type == "supplier_registration") Icons.Default.Business else Icons.Default.ShoppingBag,
-                            contentDescription = null,
+                            imageVector = Icons.Default.AccountCircle,
+                            contentDescription = "View Profile",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(28.dp)
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = if (type == "supplier_registration") "Supplier Registration" else "Product Registration",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(
+                        onClick = onLogout,
+                        modifier = Modifier.testTag("logout_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ExitToApp,
+                            contentDescription = "Logout",
+                            tint = MaterialTheme.colorScheme.error
                         )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+                )
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            // Material 3 Primary TabRow containing only Products and Purchase Orders
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary
+            ) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text("Products", fontWeight = FontWeight.SemiBold) },
+                    icon = { Icon(Icons.Default.List, contentDescription = null) },
+                    modifier = Modifier.testTag("tab_products")
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text("Purchase Orders", fontWeight = FontWeight.SemiBold) },
+                    icon = { Icon(Icons.Default.ShoppingCart, contentDescription = null) },
+                    modifier = Modifier.testTag("tab_orders")
+                )
+            }
+
+            // Tab Content Window
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
+                if (selectedTab == 0) {
+                    // TAB 1: Products Listing Screen with Filters
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        TabRow(
+                            selectedTabIndex = selectedProductFilter,
+                            containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
+                            contentColor = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Tab(
+                                selected = selectedProductFilter == 0,
+                                onClick = { selectedProductFilter = 0 },
+                                text = { Text("Pending", fontWeight = FontWeight.SemiBold) },
+                                modifier = Modifier.testTag("filter_pending")
+                            )
+                            Tab(
+                                selected = selectedProductFilter == 1,
+                                onClick = { selectedProductFilter = 1 },
+                                text = { Text("Approved", fontWeight = FontWeight.SemiBold) },
+                                modifier = Modifier.testTag("filter_approved")
+                            )
+                            Tab(
+                                selected = selectedProductFilter == 2,
+                                onClick = { selectedProductFilter = 2 },
+                                text = { Text("Rejected", fontWeight = FontWeight.SemiBold) },
+                                modifier = Modifier.testTag("filter_rejected")
+                            )
+                        }
+
+                        if (selectedProductFilter == 1) {
+                            ScrollableTabRow(
+                                selectedTabIndex = selectedApprovedSubFilter,
+                                edgePadding = 16.dp,
+                                containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(0.5.dp),
+                                contentColor = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Tab(
+                                    selected = selectedApprovedSubFilter == 0,
+                                    onClick = { selectedApprovedSubFilter = 0 },
+                                    text = { Text("All Approved", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
+                                    modifier = Modifier.testTag("subfilter_all_approved")
+                                )
+                                Tab(
+                                    selected = selectedApprovedSubFilter == 1,
+                                    onClick = { selectedApprovedSubFilter = 1 },
+                                    text = { Text("Pending Negotiation", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
+                                    modifier = Modifier.testTag("subfilter_pending_negotiation")
+                                )
+                                Tab(
+                                    selected = selectedApprovedSubFilter == 2,
+                                    onClick = { selectedApprovedSubFilter = 2 },
+                                    text = { Text("Approved Negotiation", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
+                                    modifier = Modifier.testTag("subfilter_approved_negotiation")
+                                )
+                                Tab(
+                                    selected = selectedApprovedSubFilter == 3,
+                                    onClick = { selectedApprovedSubFilter = 3 },
+                                    text = { Text("Rejected Negotiation", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
+                                    modifier = Modifier.testTag("subfilter_rejected_negotiation")
+                                )
+                            }
+                        }
+
+                        val filteredProducts = remember(productsList, selectedProductFilter, selectedApprovedSubFilter) {
+                            productsList.filter { product ->
+                                when (selectedProductFilter) {
+                                    0 -> !product.isApproved && !product.isRejected
+                                    1 -> {
+                                        if (product.isApproved) {
+                                            when (selectedApprovedSubFilter) {
+                                                0 -> true
+                                                1 -> product.negotiationStatus == "Pending"
+                                                2 -> product.negotiationStatus == "Approved"
+                                                3 -> product.negotiationStatus == "Rejected"
+                                                else -> true
+                                            }
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    2 -> product.isRejected
+                                    else -> true
+                                }
+                            }
+                        }
+
+                        if (filteredProducts.isEmpty()) {
+                            val emptySubtitle = when (selectedProductFilter) {
+                                0 -> "No pending products registered."
+                                1 -> {
+                                    when (selectedApprovedSubFilter) {
+                                        0 -> "No approved products found."
+                                        1 -> "No products in pending negotiation."
+                                        2 -> "No products with approved negotiation."
+                                        3 -> "No products with rejected negotiation."
+                                        else -> "No approved products."
+                                    }
+                                }
+                                2 -> "No rejected products."
+                                else -> "No products available."
+                            }
+                            EmptyStateView(
+                                title = "No Products",
+                                subtitle = emptySubtitle
+                            )
+                        } else {
+                            LazyColumn(
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(filteredProducts) { product ->
+                                    ProductItemCard(product = product)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // TAB 2: Purchase Orders Screen
+                    if (purchaseOrders.isEmpty()) {
+                        EmptyStateView(
+                            title = "No Purchase Orders",
+                            subtitle = "You will see purchase orders assigned to you by procurement here."
+                        )
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(purchaseOrders) { order ->
+                                PurchaseOrderItemCard(
+                                    order = order,
+                                    onUploadChallanClicked = {
+                                        selectedPOForAction = order
+                                        challanFileName = ""
+                                        pmSignature = ""
+                                        smSignature = ""
+                                        activePOActionType = "upload_challan"
+                                        challanUploadSource = null
+                                        selectedGalleryFile = null
+                                        selectedGalleryFileType = null
+                                        isCameraCaptured = false
+                                        isScanningMode = false
+                                    },
+                                    onGenerateBillClicked = {
+                                        selectedPOForAction = order
+                                        invoiceNumber = "INV-2026-${(100..999).random()}"
+                                        activePOActionType = "generate_bill"
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Modal Dialogs:
+    // 1. View Profile Dialog (Read-only)
+    if (showProfileDialog) {
+        AlertDialog(
+            onDismissRequest = { showProfileDialog = false },
+            title = {
+                Text(
+                    text = "Supplier Business Profile",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.7f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ProfileInfoRow("Company Name", supplierProfile.companyName)
+                    ProfileInfoRow("GSTIN", supplierProfile.gstNumber)
+                    ProfileInfoRow("Contact Person", supplierProfile.contactPerson)
+                    ProfileInfoRow("Phone", supplierProfile.phone)
+                    ProfileInfoRow("Email Address", supplierProfile.email)
+                    ProfileInfoRow("Postal Address", supplierProfile.address)
+                    HorizontalDivider()
+                    Text("Bank Credentials", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                    ProfileInfoRow("Bank Name", supplierProfile.bankName)
+                    ProfileInfoRow("Account Number", supplierProfile.bankAccount)
+                    ProfileInfoRow("IFSC Code", supplierProfile.bankIfsc)
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showProfileDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+
+    // 3. Purchase Order Action Dialogs (Challan / Bill)
+    selectedPOForAction?.let { po ->
+        if (activePOActionType == "upload_challan") {
+            AlertDialog(
+                onDismissRequest = { selectedPOForAction = null },
+                title = { 
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Description, 
+                            contentDescription = null, 
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Sign & Upload Challan", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     }
                 },
                 text = {
@@ -802,275 +426,359 @@ fun AdminDashboardScreen(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (type == "supplier_registration") {
-                            // Supplier Form Fields
-                            Text(
-                                text = "Submit details to register a raw material supplier in our database. Requires subsequent Super Admin approval.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-
-                            val nextSupId = "SUP-${100 + suppliersList.size + 1}"
-                            OutlinedTextField(
-                                value = nextSupId,
-                                onValueChange = {},
-                                label = { Text("Assigned Supplier ID") },
-                                enabled = false,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            OutlinedTextField(
-                                value = supName,
-                                onValueChange = { supName = it },
-                                label = { Text("Company Name *") },
-                                placeholder = { Text("e.g. Anand Rice Mills") },
-                                modifier = Modifier.fillMaxWidth().testTag("supplier_name_input")
-                            )
-
-                            OutlinedTextField(
-                                value = supContact,
-                                onValueChange = { supContact = it },
-                                label = { Text("Representative Name *") },
-                                placeholder = { Text("e.g. Ramesh Anand") },
-                                modifier = Modifier.fillMaxWidth().testTag("supplier_contact_input")
-                            )
-
-                            OutlinedTextField(
-                                value = supPhone,
-                                onValueChange = { supPhone = it },
-                                label = { Text("Mobile Contact *") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                placeholder = { Text("e.g. 9988776655") },
-                                modifier = Modifier.fillMaxWidth().testTag("supplier_phone_input")
-                            )
-
-                            OutlinedTextField(
-                                value = supEmail,
-                                onValueChange = { supEmail = it },
-                                label = { Text("Email ID *") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                                placeholder = { Text("e.g. contact@anand.in") },
-                                modifier = Modifier.fillMaxWidth().testTag("supplier_email_input")
-                            )
-
-                            OutlinedTextField(
-                                value = supAddress,
-                                onValueChange = { supAddress = it },
-                                label = { Text("Office Address *") },
-                                placeholder = { Text("e.g. Mandi Lane, Ludhiana") },
-                                maxLines = 3,
-                                modifier = Modifier.fillMaxWidth().testTag("supplier_address_input")
-                            )
-
-                            if (supError.isNotEmpty()) {
+                        // Order details summary
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
                                 Text(
-                                    text = supError,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        } else {
-                            // Product Form Fields
-                            Text(
-                                text = "Register a wholesale catalog product mapping it to one of our registered supply partners.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-
-                            val nextProdId = "PROD-${200 + productsList.size + 1}"
-                            OutlinedTextField(
-                                value = nextProdId,
-                                onValueChange = {},
-                                label = { Text("Assigned Product ID") },
-                                enabled = false,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            OutlinedTextField(
-                                value = prodNameReg,
-                                onValueChange = { prodNameReg = it },
-                                label = { Text("Product Name *") },
-                                placeholder = { Text("e.g. Super fine wheat (Suji)") },
-                                modifier = Modifier.fillMaxWidth().testTag("product_name_input")
-                            )
-
-                            OutlinedTextField(
-                                value = prodCategoryReg,
-                                onValueChange = { prodCategoryReg = it },
-                                label = { Text("Product Category *") },
-                                placeholder = { Text("e.g. Grains, Flours, Spices") },
-                                modifier = Modifier.fillMaxWidth().testTag("product_category_input")
-                            )
-
-                            OutlinedTextField(
-                                value = prodPriceReg,
-                                onValueChange = { prodPriceReg = it },
-                                label = { Text("Retail Price (₹) *") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                placeholder = { Text("e.g. 195.0") },
-                                modifier = Modifier.fillMaxWidth().testTag("product_price_input")
-                            )
-
-                            OutlinedTextField(
-                                value = prodStockReg,
-                                onValueChange = { prodStockReg = it },
-                                label = { Text("Initial Stock (Bags) *") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                placeholder = { Text("e.g. 100") },
-                                modifier = Modifier.fillMaxWidth().testTag("product_stock_input")
-                            )
-
-                            // Dynamic dropdown selection of APPROVED suppliers currently in store
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = "Map Approved Supplier *",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "Order: ${po.id}",
                                     fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    text = "Items: ${po.items}",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
+                            }
+                        }
 
-                                Box(
+                        Text(
+                            text = "Choose Challan Document Source:",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+
+                        // If no source is selected yet, show options
+                        if (challanUploadSource == null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // Camera Option Card
+                                Card(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { showSupplierDropdown = true }
-                                        .background(
-                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                            shape = RoundedCornerShape(8.dp)
-                                        )
-                                        .padding(14.dp),
-                                    contentAlignment = Alignment.CenterStart
+                                        .weight(1f)
+                                        .clickable { 
+                                            challanUploadSource = "camera"
+                                            cameraLauncher.launch()
+                                        },
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+                                    ),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(
-                                            text = prodSupplierReg.ifEmpty { "Select approved supplier..." },
-                                            color = if (prodSupplierReg.isEmpty()) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
-                                        )
                                         Icon(
-                                            imageVector = Icons.Default.ArrowDropDown,
-                                            contentDescription = null
+                                            imageVector = Icons.Default.PhotoCamera,
+                                            contentDescription = "Camera Scan",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                        Text(
+                                            text = "Take Photo",
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Text(
+                                            text = "Camera Scanner",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center
                                         )
                                     }
                                 }
 
-                                if (showSupplierDropdown) {
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(8.dp),
-                                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                // Gallery Option Card
+                                Card(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { 
+                                            challanUploadSource = "gallery"
+                                        },
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+                                    ),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Column {
-                                            val approvedSuppliers = suppliersList.filter { it.isApproved }
-                                            if (approvedSuppliers.isEmpty()) {
+                                        Icon(
+                                            imageVector = Icons.Default.FolderOpen,
+                                            contentDescription = "Gallery Upload",
+                                            tint = MaterialTheme.colorScheme.secondary,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                        Text(
+                                            text = "From Gallery",
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Text(
+                                            text = "Image or PDF",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            // Header showing selected source and option to reset
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = if (challanUploadSource == "camera") Icons.Default.PhotoCamera else Icons.Default.FolderOpen,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (challanUploadSource == "camera") "Camera Mode" else "Gallery/Files Mode",
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        challanUploadSource = null
+                                        selectedGalleryFile = null
+                                        selectedGalleryFileType = null
+                                        isCameraCaptured = false
+                                        challanFileName = ""
+                                    }
+                                ) {
+                                    Text("Change Source", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+
+                            // Source details panel
+                            if (challanUploadSource == "camera") {
+                                if (!isCameraCaptured) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                            .padding(16.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PhotoCamera,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(36.dp)
+                                        )
+                                        Text(
+                                            text = "Ready to capture Delivery Challan",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "Use your device camera to take a clear, legible picture of the document.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Button(
+                                            onClick = { cameraLauncher.launch() },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Launch Camera")
+                                        }
+                                    }
+                                } else {
+                                    // Captured Success Panel
+                                    Surface(
+                                        color = Color(0xFFE8F5E9),
+                                        contentColor = Color(0xFF2E7D32),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = "Success",
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "No approved suppliers found. A supplier must be approved by the Super Admin before mapping.",
-                                                    modifier = Modifier.padding(12.dp),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.error
+                                                    text = "Challan Captured (IMAGE)",
+                                                    fontWeight = FontWeight.Bold,
+                                                    style = MaterialTheme.typography.bodySmall
                                                 )
-                                            } else {
-                                                approvedSuppliers.forEach { supplier ->
-                                                    Text(
-                                                        text = supplier.name,
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .clickable {
-                                                                prodSupplierReg = supplier.name
-                                                                showSupplierDropdown = false
-                                                            }
-                                                            .padding(12.dp),
-                                                        style = MaterialTheme.typography.bodyMedium
-                                                    )
-                                                    HorizontalDivider(color = Color(0xFFC4C6D0).copy(alpha = 0.3f))
+                                                Text(
+                                                    text = challanFileName,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    cameraLauncher.launch()
                                                 }
+                                            ) {
+                                                Icon(Icons.Default.Refresh, contentDescription = "Retake", tint = Color(0xFF2E7D32))
                                             }
                                         }
                                     }
                                 }
-                            }
-
-                            if (prodError.isNotEmpty()) {
-                                Text(
-                                    text = prodError,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold
-                                )
+                            } else if (challanUploadSource == "gallery") {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Select an Image or PDF document from your gallery/files:",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = { galleryLauncher.launch("image/*") },
+                                            modifier = Modifier.weight(1f),
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+                                        ) {
+                                            Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Pick Image", fontSize = 12.sp)
+                                        }
+                                        Button(
+                                            onClick = { galleryLauncher.launch("application/pdf") },
+                                            modifier = Modifier.weight(1f),
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+                                        ) {
+                                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Pick PDF", fontSize = 12.sp)
+                                        }
+                                    }
+                                }
                             }
                         }
+
+                        // Text Field for Simulated File Name (for customization / confirmation)
+                        OutlinedTextField(
+                            value = challanFileName,
+                            onValueChange = { challanFileName = it },
+                            label = { Text("Final Upload File Name") },
+                            modifier = Modifier.fillMaxWidth(),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (challanFileName.lowercase().endsWith(".pdf")) Icons.Default.PictureAsPdf else Icons.Default.Image,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+
+                        Text(
+                            text = "Required Verifications & Signatures:",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+
+                        OutlinedTextField(
+                            value = pmSignature,
+                            onValueChange = { pmSignature = it },
+                            label = { Text("Purchase Manager Verification Name") },
+                            placeholder = { Text("e.g. Vikrant Sharma") },
+                            modifier = Modifier.fillMaxWidth(),
+                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        )
+                        OutlinedTextField(
+                            value = smSignature,
+                            onValueChange = { smSignature = it },
+                            label = { Text("Store Manager Verification Name") },
+                            placeholder = { Text("e.g. Sanjay Gupta") },
+                            modifier = Modifier.fillMaxWidth(),
+                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        )
                     }
                 },
                 confirmButton = {
                     Button(
                         onClick = {
-                            if (type == "supplier_registration") {
-                                if (supName.trim().isEmpty() || supContact.trim().isEmpty() ||
-                                    supPhone.trim().isEmpty() || supEmail.trim().isEmpty() ||
-                                    supAddress.trim().isEmpty()
-                                ) {
-                                    supError = "Please fill in all mandatory (*) fields."
-                                    return@Button
-                                }
-                                val newSupId = "SUP-${100 + suppliersList.size + 1}"
-                                val newSupplier = SupplierRegistration(
-                                    id = newSupId,
-                                    name = supName.trim(),
-                                    contactPerson = supContact.trim(),
-                                    phone = supPhone.trim(),
-                                    email = supEmail.trim(),
-                                    address = supAddress.trim(),
-                                    isApproved = false // requires Super Admin approval
-                                )
-                                RegistrationStore.addSupplier(newSupplier)
-                                Toast.makeText(context, "Supplier registered & saved to API. Awaiting Super Admin approval.", Toast.LENGTH_LONG).show()
-                                activeModalType = null
-                            } else {
-                                if (prodNameReg.trim().isEmpty() || prodCategoryReg.trim().isEmpty() ||
-                                    prodPriceReg.trim().isEmpty() || prodStockReg.trim().isEmpty() ||
-                                    prodSupplierReg.trim().isEmpty()
-                                ) {
-                                    prodError = "Please fill in all mandatory (*) fields."
-                                    return@Button
-                                }
-                                val priceVal = prodPriceReg.toDoubleOrNull()
-                                val stockVal = prodStockReg.toIntOrNull()
-                                if (priceVal == null || priceVal <= 0) {
-                                    prodError = "Please enter a valid numeric unit price."
-                                    return@Button
-                                }
-                                if (stockVal == null || stockVal < 0) {
-                                    prodError = "Please enter a valid non-negative stock count."
-                                    return@Button
-                                }
-                                val newProdId = "PROD-${200 + productsList.size + 1}"
-                                val newProduct = ProductRegistration(
-                                    id = newProdId,
-                                    name = prodNameReg.trim(),
-                                    category = prodCategoryReg.trim(),
-                                    price = priceVal,
-                                    stock = stockVal,
-                                    supplierName = prodSupplierReg.trim(),
-                                    isApproved = false // requires Super Admin approval
-                                )
-                                RegistrationStore.addProduct(newProduct)
-                                Toast.makeText(context, "Product registered & saved to API. Awaiting Super Admin approval.", Toast.LENGTH_LONG).show()
-                                activeModalType = null
+                            if (challanFileName.isBlank() || pmSignature.isBlank() || smSignature.isBlank()) {
+                                Toast.makeText(context, "Please complete file selection and signatures", Toast.LENGTH_SHORT).show()
+                                return@Button
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                            viewModel.uploadChallan(po.id, challanFileName, pmSignature, smSignature)
+                            selectedPOForAction = null
+                            activePOActionType = null
+                        }
                     ) {
-                        Text("SUBMIT TO API", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Sign & Upload Document")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { activeModalType = null }) {
-                        Text("CANCEL")
+                    TextButton(onClick = { selectedPOForAction = null }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        } else if (activePOActionType == "generate_bill") {
+            AlertDialog(
+                onDismissRequest = { selectedPOForAction = null },
+                title = { Text("Generate Bill / Submit Invoice", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("Billing Amount: ₹${po.amount}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(
+                            value = invoiceNumber,
+                            onValueChange = { invoiceNumber = it },
+                            label = { Text("Invoice Number") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (invoiceNumber.isBlank()) {
+                                Toast.makeText(context, "Invoice number is required", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            viewModel.generateBill(po.id, invoiceNumber)
+                            selectedPOForAction = null
+                            activePOActionType = null
+                        }
+                    ) {
+                        Text("Generate & Submit Invoice")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { selectedPOForAction = null }) {
+                        Text("Cancel")
                     }
                 }
             )
@@ -1079,153 +787,360 @@ fun AdminDashboardScreen(
 }
 
 @Composable
-fun ActionLauncherCard(
-    title: String,
-    description: String,
-    icon: ImageVector,
-    badgeText: String,
-    color: Color,
-    onClick: () -> Unit
-) {
+fun ProductItemCard(product: Product) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, Color(0xFFC4C6D0).copy(alpha = 0.5f))
+            .testTag("product_card_${product.id}"),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        ),
+        shape = RoundedCornerShape(12.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(color.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = color,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = product.name,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Category: ${product.category}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                
+                // Beautiful status chip
+                val (statusColor, statusText) = when {
+                    product.isApproved -> {
+                        when (product.negotiationStatus) {
+                            "Pending" -> Color(0xFFEF6C00) to "Pending Negotiation"
+                            "Approved" -> Color(0xFF2E7D32) to "Approved Negotiation"
+                            "Rejected" -> MaterialTheme.colorScheme.error to "Rejected Negotiation"
+                            else -> Color(0xFF2E7D32) to "Approved"
+                        }
+                    }
+                    product.isRejected -> MaterialTheme.colorScheme.error to "Rejected"
+                    else -> Color(0xFFEF6C00) to "Pending Approval"
+                }
+                Surface(
+                    color = statusColor.copy(alpha = 0.15f),
+                    contentColor = statusColor,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.padding(start = 8.dp)
                 ) {
                     Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f, fill = false)
+                        text = statusText,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(color.copy(alpha = 0.12f))
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = badgeText,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = color
-                            )
-                        )
-                    }
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "Unit Price",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "₹${product.price}",
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "Available Stock",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${product.stock} packets",
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-fun SuperAdminMetricCard(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    color: Color,
-    isLocked: Boolean = false,
-    modifier: Modifier = Modifier
+fun PurchaseOrderItemCard(
+    order: PurchaseOrder,
+    onUploadChallanClicked: () -> Unit,
+    onGenerateBillClicked: () -> Unit
 ) {
     Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("po_card_${order.id}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, Color(0xFFC4C6D0).copy(alpha = 0.4f))
+        shape = RoundedCornerShape(12.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(color.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
+                Text(
+                    text = order.id,
+                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = order.date,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Itemized Breakdown supporting multiple items per purchase order
+            if (order.orderItems.isNotEmpty()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = color,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                if (isLocked) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFFECEFF1))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "LATER",
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF78909C)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Itemized Breakdown (${order.orderItems.size} Items)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        order.orderItems.forEach { item ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.name,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "Quantity: ${item.quantity} ${item.unit}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (item.pricePerUnit != null) {
+                                    Text(
+                                        text = "₹${item.pricePerUnit} / ${item.unit}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (order.orderItems.last() != item) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
+                            }
+                        }
                     }
                 }
+            } else {
+                Text(
+                    text = order.items,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium
+                )
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
-                maxLines = 1
-            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Order Value",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "₹${order.amount}",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                
+                // Status mapping with color and indicators
+                val (statusColor, displayStatus) = when (order.status) {
+                    "Closed - Bill Generated" -> Color(0xFF2E7D32) to "Bill Generated"
+                    "Challan Uploaded - Awaiting Bill" -> Color(0xFF0288D1) to "Awaiting Bill"
+                    "Delivered - Awaiting Challan" -> Color(0xFFEF6C00) to "Delivered (Unsigned)"
+                    else -> Color(0xFF757575) to "Pending Delivery"
+                }
+
+                Surface(
+                    color = statusColor.copy(alpha = 0.12f),
+                    contentColor = statusColor,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = displayStatus,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+
+            // Action Buttons based on context
+            when (order.status) {
+                "Delivered - Awaiting Challan" -> {
+                    Button(
+                        onClick = onUploadChallanClicked,
+                        modifier = Modifier.fillMaxWidth().testTag("upload_challan_action"),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                    ) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Sign & Upload Delivery Challan")
+                    }
+                }
+                "Challan Uploaded - Awaiting Bill" -> {
+                    Button(
+                        onClick = onGenerateBillClicked,
+                        modifier = Modifier.fillMaxWidth().testTag("generate_bill_action"),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Submit Invoice / Generate Bill")
+                    }
+                }
+                "Closed - Bill Generated" -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.DoneAll,
+                            contentDescription = "Done",
+                            tint = Color(0xFF2E7D32),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Invoice Filed: ${order.invoiceNumber ?: "N/A"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Payment: ${order.paymentStatus} (${order.paymentDate ?: "Processing"})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    // Pending Delivery status info
+                    Text(
+                        text = "⌛ Logistics are preparing dispatch to central warehouses.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+fun ProfileInfoRow(label: String, value: String) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+fun EmptyStateView(title: String, subtitle: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = Icons.Default.Info,
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            tint = MaterialTheme.colorScheme.outline
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = title,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
     }
 }

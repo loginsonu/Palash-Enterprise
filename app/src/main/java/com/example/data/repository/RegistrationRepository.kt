@@ -21,7 +21,9 @@ data class ProductRegistration(
     val price: Double,
     val stock: Int,
     val supplierName: String,
-    val isApproved: Boolean = false
+    val isApproved: Boolean = false,
+    val isRejected: Boolean = false,
+    val negotiationStatus: String? = null // "Pending", "Approved", "Rejected" or null
 )
 
 object RegistrationStore {
@@ -57,8 +59,10 @@ object RegistrationStore {
                 category = "Groceries",
                 price = 380.0,
                 stock = 150,
-                supplierName = "Vikas Organic Farms",
-                isApproved = true
+                supplierName = "Palash Agro-Chemicals Pvt Ltd",
+                isApproved = true,
+                isRejected = false,
+                negotiationStatus = null
             ),
             ProductRegistration(
                 id = "PROD-202",
@@ -66,8 +70,76 @@ object RegistrationStore {
                 category = "Edible Oils",
                 price = 195.0,
                 stock = 80,
-                supplierName = "Golden Grain Mills",
-                isApproved = false
+                supplierName = "Palash Agro-Chemicals Pvt Ltd",
+                isApproved = false,
+                isRejected = false,
+                negotiationStatus = null
+            ),
+            ProductRegistration(
+                id = "PROD-203",
+                name = "Bio-NPK Liquid Fertilizer",
+                category = "Fertilizers",
+                price = 450.0,
+                stock = 120,
+                supplierName = "Palash Agro-Chemicals Pvt Ltd",
+                isApproved = true,
+                isRejected = false,
+                negotiationStatus = null
+            ),
+            ProductRegistration(
+                id = "PROD-204",
+                name = "Neem-Shield Organic Pesticide",
+                category = "Pesticides",
+                price = 320.0,
+                stock = 200,
+                supplierName = "Palash Agro-Chemicals Pvt Ltd",
+                isApproved = false,
+                isRejected = false,
+                negotiationStatus = null
+            ),
+            ProductRegistration(
+                id = "PROD-205",
+                name = "Synthetic Chemical Weedicide (Banned Grade)",
+                category = "Weedicides",
+                price = 850.0,
+                stock = 0,
+                supplierName = "Palash Agro-Chemicals Pvt Ltd",
+                isApproved = false,
+                isRejected = true,
+                negotiationStatus = null
+            ),
+            ProductRegistration(
+                id = "PROD-206",
+                name = "Organic Compost Soil Manure",
+                category = "Fertilizers",
+                price = 120.0,
+                stock = 500,
+                supplierName = "Palash Agro-Chemicals Pvt Ltd",
+                isApproved = true,
+                isRejected = false,
+                negotiationStatus = "Pending"
+            ),
+            ProductRegistration(
+                id = "PROD-207",
+                name = "Premium Basmati Rice (Export Grade)",
+                category = "Groceries",
+                price = 720.0,
+                stock = 300,
+                supplierName = "Palash Agro-Chemicals Pvt Ltd",
+                isApproved = true,
+                isRejected = false,
+                negotiationStatus = "Approved"
+            ),
+            ProductRegistration(
+                id = "PROD-208",
+                name = "Chemical Insecticide (High-Toxicity Grade)",
+                category = "Pesticides",
+                price = 610.0,
+                stock = 150,
+                supplierName = "Palash Agro-Chemicals Pvt Ltd",
+                isApproved = true,
+                isRejected = false,
+                negotiationStatus = "Rejected"
             )
         )
     )

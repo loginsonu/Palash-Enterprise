@@ -12,9 +12,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import com.example.data.repository.AuthRepositoryImpl
-import com.example.domain.usecase.LoginUseCase
 import com.example.ui.dashboard.AdminDashboardScreen
+import com.example.ui.dashboard.DashboardViewModel
+import com.example.ui.dashboard.DashboardViewModelFactory
 import com.example.ui.dashboard.PlaceholderDashboardScreen
 import com.example.ui.login.LoginScreen
 import com.example.ui.login.LoginViewModel
@@ -29,18 +29,27 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Clean Architecture - Direct Manual Dependency Injection
-        val authRepository = AuthRepositoryImpl()
-        val loginUseCase = LoginUseCase(authRepository)
-        val loginViewModelFactory = LoginViewModelFactory(loginUseCase)
+        // Clean Architecture - Manual Dependency Injection from custom Application Container
+        val appContainer = (application as SupplierApplication).container
+        val loginViewModelFactory = LoginViewModelFactory(appContainer.loginUseCase)
+        val dashboardViewModelFactory = DashboardViewModelFactory(
+            getProductsUseCase = appContainer.getProductsUseCase,
+            addProductUseCase = appContainer.addProductUseCase,
+            getPurchaseOrdersUseCase = appContainer.getPurchaseOrdersUseCase,
+            getSupplierProfileUseCase = appContainer.getSupplierProfileUseCase,
+            uploadChallanUseCase = appContainer.uploadChallanUseCase,
+            generateBillUseCase = appContainer.generateBillUseCase,
+            updateSupplierProfileUseCase = appContainer.updateSupplierProfileUseCase
+        )
 
         setContent {
             MyApplicationTheme {
                 val navController = rememberNavController()
 
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    // Instantiating parent-scoped ViewModel to preserve states through login
+                    // Instantiating parent-scoped ViewModels to preserve states through navigation
                     val loginViewModel: LoginViewModel = viewModel(factory = loginViewModelFactory)
+                    val dashboardViewModel: DashboardViewModel = viewModel(factory = dashboardViewModelFactory)
 
                     NavHost(
                         navController = navController,
@@ -80,6 +89,7 @@ class MainActivity : ComponentActivity() {
                         composable<AdminDashboardRoute> { backStackEntry ->
                             val route: AdminDashboardRoute = backStackEntry.toRoute()
                             AdminDashboardScreen(
+                                viewModel = dashboardViewModel,
                                 username = route.username,
                                 fullName = route.fullName,
                                 email = route.email,

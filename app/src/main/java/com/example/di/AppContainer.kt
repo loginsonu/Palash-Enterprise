@@ -1,0 +1,59 @@
+package com.example.di
+
+import com.example.data.repository.AuthRepositoryImpl
+import com.example.data.repository.ProductRepositoryImpl
+import com.example.data.repository.PurchaseOrderRepositoryImpl
+import com.example.domain.repository.AuthRepository
+import com.example.domain.repository.ProductRepository
+import com.example.domain.repository.PurchaseOrderRepository
+import com.example.domain.usecase.*
+
+interface AppContainer {
+    val authRepository: AuthRepository
+    val loginUseCase: LoginUseCase
+    val productRepository: ProductRepository
+    val purchaseOrderRepository: PurchaseOrderRepository
+    val getProductsUseCase: GetProductsUseCase
+    val addProductUseCase: AddProductUseCase
+    val getPurchaseOrdersUseCase: GetPurchaseOrdersUseCase
+    val getSupplierProfileUseCase: GetSupplierProfileUseCase
+    val uploadChallanUseCase: UploadChallanUseCase
+    val generateBillUseCase: GenerateBillUseCase
+    val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase
+}
+
+class AppContainerImpl : AppContainer {
+    override val authRepository: AuthRepository by lazy {
+        AuthRepositoryImpl()
+    }
+    override val loginUseCase: LoginUseCase by lazy {
+        LoginUseCase(authRepository)
+    }
+    override val productRepository: ProductRepository by lazy {
+        ProductRepositoryImpl()
+    }
+    override val purchaseOrderRepository: PurchaseOrderRepository by lazy {
+        PurchaseOrderRepositoryImpl()
+    }
+    override val getProductsUseCase: GetProductsUseCase by lazy {
+        GetProductsUseCase(productRepository)
+    }
+    override val addProductUseCase: AddProductUseCase by lazy {
+        AddProductUseCase(productRepository)
+    }
+    override val getPurchaseOrdersUseCase: GetPurchaseOrdersUseCase by lazy {
+        GetPurchaseOrdersUseCase(purchaseOrderRepository)
+    }
+    override val getSupplierProfileUseCase: GetSupplierProfileUseCase by lazy {
+        GetSupplierProfileUseCase(purchaseOrderRepository)
+    }
+    override val uploadChallanUseCase: UploadChallanUseCase by lazy {
+        UploadChallanUseCase(purchaseOrderRepository)
+    }
+    override val generateBillUseCase: GenerateBillUseCase by lazy {
+        GenerateBillUseCase(purchaseOrderRepository)
+    }
+    override val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase by lazy {
+        UpdateSupplierProfileUseCase(purchaseOrderRepository)
+    }
+}

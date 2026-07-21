@@ -72,10 +72,7 @@ fun AdminDashboardScreen(
     
     // Form states - Camera & Gallery selections
     var challanUploadSource by remember { mutableStateOf<String?>(null) } // null, "camera", "gallery"
-    var selectedGalleryFile by remember { mutableStateOf<String?>(null) }
-    var selectedGalleryFileType by remember { mutableStateOf<String?>(null) }
     var isCameraCaptured by remember { mutableStateOf(false) }
-    var isScanningMode by remember { mutableStateOf(false) }
 
     // Form states - Submit Bill
     var invoiceNumber by remember { mutableStateOf("") }
@@ -88,8 +85,6 @@ fun AdminDashboardScreen(
             val fileName = uri.lastPathSegment ?: "gallery_file"
             val extension = if (fileName.contains(".")) "" else ".pdf"
             challanFileName = "$fileName$extension"
-            selectedGalleryFile = challanFileName
-            selectedGalleryFileType = if (challanFileName.lowercase().endsWith(".pdf")) "pdf" else "image"
             challanUploadSource = "gallery"
         }
     }
@@ -102,7 +97,6 @@ fun AdminDashboardScreen(
             challanFileName = "camera_capture_${poId}.jpg"
             isCameraCaptured = true
             challanUploadSource = "camera"
-            isScanningMode = false
         }
     }
 
@@ -342,10 +336,7 @@ fun AdminDashboardScreen(
                                         smSignature = ""
                                         activePOActionType = "upload_challan"
                                         challanUploadSource = null
-                                        selectedGalleryFile = null
-                                        selectedGalleryFileType = null
                                         isCameraCaptured = false
-                                        isScanningMode = false
                                     },
                                     onGenerateBillClicked = {
                                         selectedPOForAction = order
@@ -559,8 +550,6 @@ fun AdminDashboardScreen(
                                 TextButton(
                                     onClick = {
                                         challanUploadSource = null
-                                        selectedGalleryFile = null
-                                        selectedGalleryFileType = null
                                         isCameraCaptured = false
                                         challanFileName = ""
                                     }

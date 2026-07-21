@@ -11,10 +11,3 @@ data class AdminDashboardRoute(
     val fullName: String,
     val email: String
 )
-
-@Serializable
-data class PlaceholderDashboardRoute(
-    val roleDisplayName: String,
-    val username: String,
-    val fullName: String
-)

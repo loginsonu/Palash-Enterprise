@@ -15,13 +15,11 @@ import androidx.navigation.toRoute
 import com.example.ui.dashboard.AdminDashboardScreen
 import com.example.ui.dashboard.DashboardViewModel
 import com.example.ui.dashboard.DashboardViewModelFactory
-import com.example.ui.dashboard.PlaceholderDashboardScreen
 import com.example.ui.login.LoginScreen
 import com.example.ui.login.LoginViewModel
 import com.example.ui.login.LoginViewModelFactory
 import com.example.ui.navigation.AdminDashboardRoute
 import com.example.ui.navigation.LoginRoute
-import com.example.ui.navigation.PlaceholderDashboardRoute
 import com.example.ui.theme.MyApplicationTheme
 
 class MainActivity : ComponentActivity() {
@@ -70,17 +68,6 @@ class MainActivity : ComponentActivity() {
                                         // Pop the login screen off the backstack upon success
                                         popUpTo(LoginRoute) { inclusive = true }
                                     }
-                                },
-                                onNavigateToOtherDashboard = { role, username, fullName ->
-                                    navController.navigate(
-                                        PlaceholderDashboardRoute(
-                                            roleDisplayName = role.displayName,
-                                            username = username,
-                                            fullName = fullName
-                                        )
-                                    ) {
-                                        popUpTo(LoginRoute) { inclusive = true }
-                                    }
                                 }
                             )
                         }
@@ -95,21 +82,6 @@ class MainActivity : ComponentActivity() {
                                 email = route.email,
                                 onLogout = {
                                     // Pop everything back to login cleanly
-                                    navController.navigate(LoginRoute) {
-                                        popUpTo(0) { inclusive = true }
-                                    }
-                                }
-                            )
-                        }
-
-                        // 3. Status roadmaps for non-admin placeholder routes
-                        composable<PlaceholderDashboardRoute> { backStackEntry ->
-                            val route: PlaceholderDashboardRoute = backStackEntry.toRoute()
-                            PlaceholderDashboardScreen(
-                                roleDisplayName = route.roleDisplayName,
-                                username = route.username,
-                                fullName = route.fullName,
-                                onLogout = {
                                     navController.navigate(LoginRoute) {
                                         popUpTo(0) { inclusive = true }
                                     }

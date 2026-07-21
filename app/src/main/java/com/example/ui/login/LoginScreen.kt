@@ -41,7 +41,6 @@ import com.example.domain.model.UserRole
 fun LoginScreen(
     viewModel: LoginViewModel,
     onNavigateToAdminDashboard: (User) -> Unit,
-    onNavigateToOtherDashboard: (UserRole, String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val selectedRole by viewModel.selectedRole.collectAsState()

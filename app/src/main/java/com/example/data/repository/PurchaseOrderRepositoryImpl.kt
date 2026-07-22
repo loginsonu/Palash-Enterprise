@@ -65,7 +65,18 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
             invoiceNumber = invoiceNumber,
             paymentStatus = paymentStatus,
             paymentTxnId = paymentTxnId,
-            paymentDate = paymentDate
+            paymentDate = paymentDate,
+            challans = challans.map { it.toDomain() }
+        )
+    }
+
+    private fun DeliveryChallan.toDomain(): com.example.domain.model.DeliveryChallan {
+        return com.example.domain.model.DeliveryChallan(
+            id = id,
+            fileName = fileName,
+            signedByPurchaseManager = signedByPurchaseManager,
+            signedByStoreManager = signedByStoreManager,
+            date = date
         )
     }
 

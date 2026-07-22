@@ -35,6 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.model.User
 import com.example.domain.model.UserRole
+import androidx.compose.ui.tooling.preview.Preview
+import com.example.ui.theme.MyApplicationTheme
+import com.example.domain.repository.AuthRepository
+import com.example.domain.usecase.LoginUseCase
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -385,5 +389,32 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun LoginScreenPreview() {
+    val mockAuthRepository = object : AuthRepository {
+        override suspend fun login(
+            userRole: UserRole,
+            username: String,
+            password: String
+        ): Result<User> {
+            return Result.success(User("demo", UserRole.SUPPLIER, "Demo User", "demo@example.com"))
+        }
+
+        override suspend fun getDemoCredentials(role: UserRole): Pair<String, String> {
+            return "demo" to "1234"
+        }
+    }
+    val mockLoginUseCase = LoginUseCase(mockAuthRepository)
+    val mockViewModel = LoginViewModel(mockLoginUseCase)
+
+    MyApplicationTheme {
+        LoginScreen(
+            viewModel = mockViewModel,
+            onNavigateToAdminDashboard = {}
+        )
     }
 }

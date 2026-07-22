@@ -35,8 +35,20 @@ import androidx.activity.result.launch
 import androidx.compose.foundation.BorderStroke
 import com.example.domain.model.Product
 import com.example.domain.model.PurchaseOrder
+import com.example.domain.model.DeliveryChallan
 import com.example.domain.model.SupplierProfile
 import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.tooling.preview.Preview
+import com.example.ui.theme.MyApplicationTheme
+import com.example.data.repository.ProductRepositoryImpl
+import com.example.data.repository.PurchaseOrderRepositoryImpl
+import com.example.domain.usecase.GetProductsUseCase
+import com.example.domain.usecase.AddProductUseCase
+import com.example.domain.usecase.GetPurchaseOrdersUseCase
+import com.example.domain.usecase.GetSupplierProfileUseCase
+import com.example.domain.usecase.UploadChallanUseCase
+import com.example.domain.usecase.GenerateBillUseCase
+import com.example.domain.usecase.UpdateSupplierProfileUseCase
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1016,6 +1028,91 @@ fun PurchaseOrderItemCard(
                 }
             }
 
+            if (order.challans.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Uploaded Delivery Challans (${order.challans.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    order.challans.forEachIndexed { index, challan ->
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            ),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (challan.fileName.lowercase().endsWith(".pdf")) Icons.Default.PictureAsPdf else Icons.Default.Image,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.secondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Challan #${index + 1} (${challan.id})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Text(
+                                        text = challan.date,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = challan.fileName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(start = 22.dp)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(start = 22.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "PM Sign: ${challan.signedByPurchaseManager}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF1B5E20)
+                                    )
+                                    Text(
+                                        text = "•",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "SM Sign: ${challan.signedByStoreManager}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF1B5E20)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
 
             // Action Buttons based on context
@@ -1032,14 +1129,29 @@ fun PurchaseOrderItemCard(
                     }
                 }
                 "Challan Uploaded - Awaiting Bill" -> {
-                    Button(
-                        onClick = onGenerateBillClicked,
-                        modifier = Modifier.fillMaxWidth().testTag("generate_bill_action"),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Submit Invoice / Generate Bill")
+                        Button(
+                            onClick = onGenerateBillClicked,
+                            modifier = Modifier.fillMaxWidth().testTag("generate_bill_action"),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        ) {
+                            Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Submit Invoice / Generate Bill")
+                        }
+                        
+                        OutlinedButton(
+                            onClick = onUploadChallanClicked,
+                            modifier = Modifier.fillMaxWidth().testTag("upload_another_challan_action"),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Upload Another Delivery Challan")
+                        }
                     }
                 }
                 "Closed - Bill Generated" -> {
@@ -1130,6 +1242,41 @@ fun EmptyStateView(title: String, subtitle: String) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun AdminDashboardScreenPreview() {
+    val productRepository = ProductRepositoryImpl()
+    val purchaseOrderRepository = PurchaseOrderRepositoryImpl()
+
+    val getProductsUseCase = GetProductsUseCase(productRepository)
+    val addProductUseCase = AddProductUseCase(productRepository)
+    val getPurchaseOrdersUseCase = GetPurchaseOrdersUseCase(purchaseOrderRepository)
+    val getSupplierProfileUseCase = GetSupplierProfileUseCase(purchaseOrderRepository)
+    val uploadChallanUseCase = UploadChallanUseCase(purchaseOrderRepository)
+    val generateBillUseCase = GenerateBillUseCase(purchaseOrderRepository)
+    val updateSupplierProfileUseCase = UpdateSupplierProfileUseCase(purchaseOrderRepository)
+
+    val mockViewModel = DashboardViewModel(
+        getProductsUseCase = getProductsUseCase,
+        addProductUseCase = addProductUseCase,
+        getPurchaseOrdersUseCase = getPurchaseOrdersUseCase,
+        getSupplierProfileUseCase = getSupplierProfileUseCase,
+        uploadChallanUseCase = uploadChallanUseCase,
+        generateBillUseCase = generateBillUseCase,
+        updateSupplierProfileUseCase = updateSupplierProfileUseCase
+    )
+
+    MyApplicationTheme {
+        AdminDashboardScreen(
+            viewModel = mockViewModel,
+            username = "palash_ent",
+            fullName = "Palash Enterprise",
+            email = "contact@palash.com",
+            onLogout = {}
         )
     }
 }

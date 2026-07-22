@@ -4,6 +4,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+data class DeliveryChallan(
+    val id: String,
+    val fileName: String,
+    val signedByPurchaseManager: String,
+    val signedByStoreManager: String,
+    val date: String
+)
+
 data class PurchaseOrderItem(
     val name: String,
     val quantity: Int,
@@ -25,8 +33,10 @@ data class PurchaseOrder(
     val invoiceNumber: String? = null,
     val paymentStatus: String = "N/A", // "N/A", "Awaiting Bill", "Processing", "Paid"
     val paymentTxnId: String? = null,
-    val paymentDate: String? = null
+    val paymentDate: String? = null,
+    val challans: List<DeliveryChallan> = emptyList()
 )
+
 
 data class SupplierProfile(
     val companyName: String,
@@ -60,7 +70,16 @@ object SupplierStore {
                 invoiceNumber = "INV-2026-045",
                 paymentStatus = "Paid",
                 paymentTxnId = "TXN748194012",
-                paymentDate = "10 Jul 2026"
+                paymentDate = "10 Jul 2026",
+                challans = listOf(
+                    DeliveryChallan(
+                        id = "CH-1",
+                        fileName = "challan_neem_signed.pdf",
+                        signedByPurchaseManager = "Vikrant Sharma",
+                        signedByStoreManager = "Sanjay Gupta",
+                        date = "15 Jun 2026"
+                    )
+                )
             ),
             PurchaseOrder(
                 id = "PO-2026-882",
@@ -87,7 +106,16 @@ object SupplierStore {
                 challanFileName = "vermicompost_receipt.pdf",
                 signedByPurchaseManager = "Vikrant Sharma",
                 signedByStoreManager = "Sanjay Gupta",
-                paymentStatus = "Awaiting Bill"
+                paymentStatus = "Awaiting Bill",
+                challans = listOf(
+                    DeliveryChallan(
+                        id = "CH-1",
+                        fileName = "vermicompost_receipt.pdf",
+                        signedByPurchaseManager = "Vikrant Sharma",
+                        signedByStoreManager = "Sanjay Gupta",
+                        date = "08 Jul 2026"
+                    )
+                )
             ),
             PurchaseOrder(
                 id = "PO-2026-884",
@@ -128,12 +156,20 @@ object SupplierStore {
     ) {
         _purchaseOrders.value = _purchaseOrders.value.map { po ->
             if (po.id == orderId) {
+                val newChallan = DeliveryChallan(
+                    id = "CH-${po.challans.size + 1}",
+                    fileName = fileName,
+                    signedByPurchaseManager = purchaseManager,
+                    signedByStoreManager = storeManager,
+                    date = "Today"
+                )
                 po.copy(
                     status = "Challan Uploaded - Awaiting Bill",
                     challanFileName = fileName,
                     signedByPurchaseManager = purchaseManager,
                     signedByStoreManager = storeManager,
-                    paymentStatus = "Awaiting Bill"
+                    paymentStatus = "Awaiting Bill",
+                    challans = po.challans + newChallan
                 )
             } else po
         }

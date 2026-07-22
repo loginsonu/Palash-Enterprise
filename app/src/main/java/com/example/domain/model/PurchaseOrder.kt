@@ -1,5 +1,13 @@
 package com.example.domain.model
 
+data class DeliveryChallan(
+    val id: String,
+    val fileName: String,
+    val signedByPurchaseManager: String,
+    val signedByStoreManager: String,
+    val date: String
+)
+
 data class PurchaseOrderItem(
     val name: String,
     val quantity: Int,
@@ -21,6 +29,8 @@ data class PurchaseOrder(
     val invoiceNumber: String? = null,
     val paymentStatus: String = "N/A", // "N/A", "Awaiting Bill", "Processing", "Paid"
     val paymentTxnId: String? = null,
-    val paymentDate: String? = null
+    val paymentDate: String? = null,
+    val challans: List<DeliveryChallan> = emptyList()
 )
+
 

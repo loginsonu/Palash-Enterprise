@@ -19,76 +19,70 @@ sealed interface LoginUiState {
     data class Error(val message: String) : LoginUiState
 }
 
+data class LoginScreenState(
+    val selectedRole: UserRole = UserRole.SUPPLIER,
+    val username: String = "",
+    val password: String = "",
+    val isPasswordVisible: Boolean = false,
+    val loginUiState: LoginUiState = LoginUiState.Idle
+)
+
 class LoginViewModel(private val loginUseCase: LoginUseCase) : ViewModel() {
 
-    private val _selectedRole = MutableStateFlow(UserRole.SUPPLIER)
-    val selectedRole: StateFlow<UserRole> = _selectedRole.asStateFlow()
-
-    private val _username = MutableStateFlow("")
-    val username: StateFlow<String> = _username.asStateFlow()
-
-    private val _password = MutableStateFlow("")
-    val password: StateFlow<String> = _password.asStateFlow()
-
-    private val _isPasswordVisible = MutableStateFlow(false)
-    val isPasswordVisible: StateFlow<Boolean> = _isPasswordVisible.asStateFlow()
-
-    private val _uiState = MutableStateFlow<LoginUiState>(LoginUiState.Idle)
-    val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
+    private val _screenState = MutableStateFlow(LoginScreenState())
+    val screenState: StateFlow<LoginScreenState> = _screenState.asStateFlow()
 
     fun updateRole(role: UserRole) {
-        _selectedRole.value = role
-        // Keep inputs clean or let them be, but we can clear errors
+        _screenState.update { it.copy(selectedRole = role) }
         clearError()
     }
 
     fun updateUsername(name: String) {
-        _username.value = name
+        _screenState.update { it.copy(username = name) }
         clearError()
     }
 
     fun updatePassword(pass: String) {
-        _password.value = pass
+        _screenState.update { it.copy(password = pass) }
         clearError()
     }
 
     fun togglePasswordVisibility() {
-        _isPasswordVisible.value = !_isPasswordVisible.value
+        _screenState.update { it.copy(isPasswordVisible = !it.isPasswordVisible) }
     }
 
     fun autoFillDemoCredentials() {
         viewModelScope.launch {
-            val creds = loginUseCase.getDemoCredentials(_selectedRole.value)
-            _username.value = creds.first
-            _password.value = creds.second
+            val creds = loginUseCase.getDemoCredentials(_screenState.value.selectedRole)
+            _screenState.update { it.copy(username = creds.first, password = creds.second) }
         }
     }
 
     fun clearError() {
-        if (_uiState.value is LoginUiState.Error) {
-            _uiState.value = LoginUiState.Idle
+        if (_screenState.value.loginUiState is LoginUiState.Error) {
+            _screenState.update { it.copy(loginUiState = LoginUiState.Idle) }
         }
     }
 
     fun login() {
         viewModelScope.launch {
-            _uiState.value = LoginUiState.Loading
+            _screenState.update { it.copy(loginUiState = LoginUiState.Loading) }
             val result = loginUseCase(
-                userRole = _selectedRole.value,
-                username = _username.value,
-                password = _password.value
+                userRole = _screenState.value.selectedRole,
+                username = _screenState.value.username,
+                password = _screenState.value.password
             )
             result.onSuccess { user ->
-                _uiState.value = LoginUiState.Success(user)
+                _screenState.update { it.copy(loginUiState = LoginUiState.Success(user)) }
             }
             result.onFailure { exception ->
-                _uiState.value = LoginUiState.Error(exception.message ?: "Authentication failed")
+                _screenState.update { it.copy(loginUiState = LoginUiState.Error(exception.message ?: "Authentication failed")) }
             }
         }
     }
 
     fun resetState() {
-        _uiState.value = LoginUiState.Idle
+        _screenState.update { it.copy(loginUiState = LoginUiState.Idle) }
     }
 }
 

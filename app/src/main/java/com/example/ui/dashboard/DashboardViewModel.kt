@@ -11,7 +11,17 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
+
+data class DashboardScreenState(
+    val products: List<Product> = emptyList(),
+    val purchaseOrders: List<PurchaseOrder> = emptyList(),
+    val supplierProfile: SupplierProfile = SupplierProfile("", "", "", "", "", "", "", "", ""),
+    val isLoading: Boolean = false
+)
 
 class DashboardViewModel(
     private val getProductsUseCase: GetProductsUseCase,
@@ -23,9 +33,21 @@ class DashboardViewModel(
     private val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase
 ) : ViewModel() {
 
-    val products: StateFlow<List<Product>> = getProductsUseCase()
-    val purchaseOrders: StateFlow<List<PurchaseOrder>> = getPurchaseOrdersUseCase()
-    val supplierProfile: StateFlow<SupplierProfile> = getSupplierProfileUseCase()
+    val screenState: StateFlow<DashboardScreenState> = combine(
+        getProductsUseCase(),
+        getPurchaseOrdersUseCase(),
+        getSupplierProfileUseCase()
+    ) { products, purchaseOrders, supplierProfile ->
+        DashboardScreenState(
+            products = products,
+            purchaseOrders = purchaseOrders,
+            supplierProfile = supplierProfile
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = DashboardScreenState()
+    )
 
     private val _errorFlow = MutableSharedFlow<String>()
     val errorFlow: SharedFlow<String> = _errorFlow.asSharedFlow()

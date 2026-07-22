@@ -63,9 +63,10 @@ fun AdminDashboardScreen(
     val context = LocalContext.current
     
     // Collecting states from the ViewModel
-    val productsList by viewModel.products.collectAsState()
-    val purchaseOrders by viewModel.purchaseOrders.collectAsState()
-    val supplierProfile by viewModel.supplierProfile.collectAsState()
+    val screenState by viewModel.screenState.collectAsState()
+    val productsList = screenState.products
+    val purchaseOrders = screenState.purchaseOrders
+    val supplierProfile = screenState.supplierProfile
 
     // Screen-level state
     var selectedTab by remember { mutableStateOf(0) } // 0 = Products, 1 = Purchase Orders

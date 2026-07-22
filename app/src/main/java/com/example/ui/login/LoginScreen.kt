@@ -47,11 +47,12 @@ fun LoginScreen(
     onNavigateToAdminDashboard: (User) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val selectedRole by viewModel.selectedRole.collectAsState()
-    val username by viewModel.username.collectAsState()
-    val password by viewModel.password.collectAsState()
-    val isPasswordVisible by viewModel.isPasswordVisible.collectAsState()
-    val uiState by viewModel.uiState.collectAsState()
+    val screenState by viewModel.screenState.collectAsState()
+    val selectedRole = screenState.selectedRole
+    val username = screenState.username
+    val password = screenState.password
+    val isPasswordVisible = screenState.isPasswordVisible
+    val uiState = screenState.loginUiState
 
     val focusManager = LocalFocusManager.current
     var isDropdownExpanded by remember { mutableStateOf(false) }

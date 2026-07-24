@@ -28,10 +28,15 @@ class ProductRepositoryImpl : ProductRepository {
         return Product(
             id = id,
             name = name,
+            groupName = groupName,
             category = category,
+            subCategory = subCategory,
+            unit = unit,
+            packageSize = packageSize,
             price = price,
             stock = stock,
             supplierName = supplierName,
+            imageUrl = imageUrl,
             isApproved = isApproved,
             isRejected = isRejected,
             negotiationStatus = negotiationStatus
@@ -42,10 +47,15 @@ class ProductRepositoryImpl : ProductRepository {
         return ProductRegistration(
             id = id,
             name = name,
+            groupName = groupName,
             category = category,
+            subCategory = subCategory,
+            unit = unit,
+            packageSize = packageSize,
             price = price,
             stock = stock,
             supplierName = supplierName,
+            imageUrl = imageUrl,
             isApproved = isApproved,
             isRejected = isRejected,
             negotiationStatus = negotiationStatus

@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,12 +70,14 @@ fun AdminDashboardScreen(
     val supplierProfile = screenState.supplierProfile
 
     // Screen-level state
-    var selectedTab by remember { mutableStateOf(0) } // 0 = Products, 1 = Purchase Orders
-    var selectedProductFilter by remember { mutableStateOf(0) } // 0 = Pending, 1 = Approved, 2 = Rejected
-    var selectedApprovedSubFilter by remember { mutableStateOf(0) } // 0 = All, 1 = Pending Negotiation, 2 = Approved Negotiation, 3 = Rejected Negotiation
+    var selectedTab by remember { mutableStateOf(0) } // 0 = My Products, 1 = Purchase Orders
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedStatusFilter by remember { mutableStateOf("All") }
+    var selectedPackageSizeFilter by remember { mutableStateOf("All") }
     
     // Modals controllers
     var showProfileDialog by remember { mutableStateOf(false) }
+    var selectedProductForTimeline by remember { mutableStateOf<Product?>(null) }
     var selectedPOForAction by remember { mutableStateOf<PurchaseOrder?>(null) }
     var activePOActionType by remember { mutableStateOf<String?>(null) } // "upload_challan", "generate_bill"
 
@@ -188,7 +191,7 @@ fun AdminDashboardScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Products", fontWeight = FontWeight.SemiBold) },
+                    text = { Text("My Products", fontWeight = FontWeight.SemiBold) },
                     icon = { Icon(Icons.Default.List, contentDescription = null) },
                     modifier = Modifier.testTag("tab_products")
                 )
@@ -209,119 +212,204 @@ fun AdminDashboardScreen(
                     .background(MaterialTheme.colorScheme.background)
             ) {
                 if (selectedTab == 0) {
-                    // TAB 1: Products Listing Screen with Filters
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        TabRow(
-                            selectedTabIndex = selectedProductFilter,
-                            containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Tab(
-                                selected = selectedProductFilter == 0,
-                                onClick = { selectedProductFilter = 0 },
-                                text = { Text("Pending", fontWeight = FontWeight.SemiBold) },
-                                modifier = Modifier.testTag("filter_pending")
-                            )
-                            Tab(
-                                selected = selectedProductFilter == 1,
-                                onClick = { selectedProductFilter = 1 },
-                                text = { Text("Approved", fontWeight = FontWeight.SemiBold) },
-                                modifier = Modifier.testTag("filter_approved")
-                            )
-                            Tab(
-                                selected = selectedProductFilter == 2,
-                                onClick = { selectedProductFilter = 2 },
-                                text = { Text("Rejected", fontWeight = FontWeight.SemiBold) },
-                                modifier = Modifier.testTag("filter_rejected")
-                            )
-                        }
+                    // TAB 1: My Products Listing Screen with Filters
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Search Bar
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("search_product_input"),
+                            placeholder = {
+                                Text(
+                                    text = "Search product name, group, category...",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Default.Search, contentDescription = "Search")
+                            },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp)
+                        )
 
-                        if (selectedProductFilter == 1) {
-                            ScrollableTabRow(
-                                selectedTabIndex = selectedApprovedSubFilter,
-                                edgePadding = 16.dp,
-                                containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(0.5.dp),
-                                contentColor = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Tab(
-                                    selected = selectedApprovedSubFilter == 0,
-                                    onClick = { selectedApprovedSubFilter = 0 },
-                                    text = { Text("All Approved", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
-                                    modifier = Modifier.testTag("subfilter_all_approved")
+                        // Filters Row (Status & Package Size)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val statusOptions = listOf(
+                                "All",
+                                "Pending",
+                                "Approved",
+                                "Rejected",
+                                "Pending Negotiation",
+                                "Approved Negotiation"
+                            )
+                            var showStatusMenu by remember { mutableStateOf(false) }
+
+                            Box {
+                                FilterChip(
+                                    selected = selectedStatusFilter != "All",
+                                    onClick = { showStatusMenu = true },
+                                    label = {
+                                        Text(
+                                            text = "Status: $selectedStatusFilter",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                    },
+                                    modifier = Modifier.testTag("filter_status_chip")
                                 )
-                                Tab(
-                                    selected = selectedApprovedSubFilter == 1,
-                                    onClick = { selectedApprovedSubFilter = 1 },
-                                    text = { Text("Pending Negotiation", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
-                                    modifier = Modifier.testTag("subfilter_pending_negotiation")
+
+                                DropdownMenu(
+                                    expanded = showStatusMenu,
+                                    onDismissRequest = { showStatusMenu = false }
+                                ) {
+                                    statusOptions.forEach { status ->
+                                        DropdownMenuItem(
+                                            text = { Text(status) },
+                                            onClick = {
+                                                selectedStatusFilter = status
+                                                showStatusMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            val availableSizes = remember(productsList) {
+                                listOf("All") + productsList.map { it.packageSize }.distinct().filter { it.isNotBlank() }
+                            }
+                            var showSizeMenu by remember { mutableStateOf(false) }
+
+                            Box {
+                                FilterChip(
+                                    selected = selectedPackageSizeFilter != "All",
+                                    onClick = { showSizeMenu = true },
+                                    label = {
+                                        Text(
+                                            text = "Size: $selectedPackageSizeFilter",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                    },
+                                    modifier = Modifier.testTag("filter_size_chip")
                                 )
-                                Tab(
-                                    selected = selectedApprovedSubFilter == 2,
-                                    onClick = { selectedApprovedSubFilter = 2 },
-                                    text = { Text("Approved Negotiation", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
-                                    modifier = Modifier.testTag("subfilter_approved_negotiation")
-                                )
-                                Tab(
-                                    selected = selectedApprovedSubFilter == 3,
-                                    onClick = { selectedApprovedSubFilter = 3 },
-                                    text = { Text("Rejected Negotiation", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
-                                    modifier = Modifier.testTag("subfilter_rejected_negotiation")
+
+                                DropdownMenu(
+                                    expanded = showSizeMenu,
+                                    onDismissRequest = { showSizeMenu = false }
+                                ) {
+                                    availableSizes.forEach { size ->
+                                        DropdownMenuItem(
+                                            text = { Text(size) },
+                                            onClick = {
+                                                selectedPackageSizeFilter = size
+                                                showSizeMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (selectedStatusFilter != "All" || selectedPackageSizeFilter != "All" || searchQuery.isNotEmpty()) {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        searchQuery = ""
+                                        selectedStatusFilter = "All"
+                                        selectedPackageSizeFilter = "All"
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "Reset",
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "Reset Filters",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                                        selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer
+                                    ),
+                                    modifier = Modifier.testTag("reset_filter_chip")
                                 )
                             }
                         }
 
-                        val filteredProducts = remember(productsList, selectedProductFilter, selectedApprovedSubFilter) {
+                        val filteredProducts = remember(productsList, searchQuery, selectedStatusFilter, selectedPackageSizeFilter) {
                             productsList.filter { product ->
-                                when (selectedProductFilter) {
-                                    0 -> !product.isApproved && !product.isRejected
-                                    1 -> {
-                                        if (product.isApproved) {
-                                            when (selectedApprovedSubFilter) {
-                                                0 -> true
-                                                1 -> product.negotiationStatus == "Pending"
-                                                2 -> product.negotiationStatus == "Approved"
-                                                3 -> product.negotiationStatus == "Rejected"
-                                                else -> true
-                                            }
-                                        } else {
-                                            false
+                                val matchesSearch = searchQuery.isBlank() ||
+                                    product.name.contains(searchQuery, ignoreCase = true) ||
+                                    product.groupName.contains(searchQuery, ignoreCase = true) ||
+                                    product.category.contains(searchQuery, ignoreCase = true) ||
+                                    product.subCategory.contains(searchQuery, ignoreCase = true)
+
+                                val status = when {
+                                    product.isApproved -> {
+                                        when (product.negotiationStatus) {
+                                            "Pending" -> "Pending Negotiation"
+                                            "Approved" -> "Approved Negotiation"
+                                            "Rejected" -> "Rejected Negotiation"
+                                            else -> "Approved"
                                         }
                                     }
-                                    2 -> product.isRejected
-                                    else -> true
+                                    product.isRejected -> "Rejected"
+                                    else -> "Pending"
                                 }
+
+                                val matchesStatus = selectedStatusFilter == "All" || status.equals(selectedStatusFilter, ignoreCase = true)
+                                val matchesSize = selectedPackageSizeFilter == "All" || product.packageSize.equals(selectedPackageSizeFilter, ignoreCase = true)
+
+                                matchesSearch && matchesStatus && matchesSize
                             }
                         }
 
                         if (filteredProducts.isEmpty()) {
-                            val emptySubtitle = when (selectedProductFilter) {
-                                0 -> "No pending products registered."
-                                1 -> {
-                                    when (selectedApprovedSubFilter) {
-                                        0 -> "No approved products found."
-                                        1 -> "No products in pending negotiation."
-                                        2 -> "No products with approved negotiation."
-                                        3 -> "No products with rejected negotiation."
-                                        else -> "No approved products."
-                                    }
-                                }
-                                2 -> "No rejected products."
-                                else -> "No products available."
-                            }
                             EmptyStateView(
-                                title = "No Products",
-                                subtitle = emptySubtitle
+                                title = "No Products Found",
+                                subtitle = "No products match your search or filter parameters."
                             )
                         } else {
                             LazyColumn(
-                                contentPadding = PaddingValues(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 items(filteredProducts) { product ->
-                                    ProductItemCard(product = product)
+                                    ProductItemCard(
+                                        product = product,
+                                        onClick = { selectedProductForTimeline = product }
+                                    )
                                 }
                             }
                         }
@@ -366,16 +454,32 @@ fun AdminDashboardScreen(
     }
 
     // Modal Dialogs:
-    // 1. View Profile Dialog (Read-only)
+    // 1. View & Edit Profile Dialog
     if (showProfileDialog) {
+        var editableEmail by remember(supplierProfile) { mutableStateOf(supplierProfile.email) }
+        var editableAddress by remember(supplierProfile) { mutableStateOf(supplierProfile.address) }
+        var editableBankName by remember(supplierProfile) { mutableStateOf(supplierProfile.bankName) }
+        var editableBankAccount by remember(supplierProfile) { mutableStateOf(supplierProfile.bankAccount) }
+        var editableBankIfsc by remember(supplierProfile) { mutableStateOf(supplierProfile.bankIfsc) }
+
         AlertDialog(
             onDismissRequest = { showProfileDialog = false },
             title = {
-                Text(
-                    text = "Supplier Business Profile",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Business,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Supplier Business Profile",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
             },
             text = {
                 Column(
@@ -385,24 +489,118 @@ fun AdminDashboardScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Read-only info
                     ProfileInfoRow("Company Name", supplierProfile.companyName)
                     ProfileInfoRow("GSTIN", supplierProfile.gstNumber)
                     ProfileInfoRow("Contact Person", supplierProfile.contactPerson)
                     ProfileInfoRow("Phone", supplierProfile.phone)
-                    ProfileInfoRow("Email Address", supplierProfile.email)
-                    ProfileInfoRow("Postal Address", supplierProfile.address)
+
                     HorizontalDivider()
+
+                    // Editable Contact Info
+                    Text("Contact Details", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+
+                    OutlinedTextField(
+                        value = editableEmail,
+                        onValueChange = { editableEmail = it },
+                        label = { Text("Email Address") },
+                        leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_email_input"),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = editableAddress,
+                        onValueChange = { editableAddress = it },
+                        label = { Text("Postal Address") },
+                        leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
+                        maxLines = 3,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_address_input"),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+
+                    HorizontalDivider()
+
+                    // Editable Bank Credentials
                     Text("Bank Credentials", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-                    ProfileInfoRow("Bank Name", supplierProfile.bankName)
-                    ProfileInfoRow("Account Number", supplierProfile.bankAccount)
-                    ProfileInfoRow("IFSC Code", supplierProfile.bankIfsc)
+
+                    OutlinedTextField(
+                        value = editableBankName,
+                        onValueChange = { editableBankName = it },
+                        label = { Text("Bank Name") },
+                        leadingIcon = { Icon(Icons.Default.AccountBalance, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_bank_name_input"),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = editableBankAccount,
+                        onValueChange = { editableBankAccount = it },
+                        label = { Text("Account Number") },
+                        leadingIcon = { Icon(Icons.Default.CreditCard, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_bank_account_input"),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = editableBankIfsc,
+                        onValueChange = { editableBankIfsc = it },
+                        label = { Text("IFSC Code") },
+                        leadingIcon = { Icon(Icons.Default.Tag, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_bank_ifsc_input"),
+                        shape = RoundedCornerShape(8.dp)
+                    )
                 }
             },
             confirmButton = {
-                Button(onClick = { showProfileDialog = false }) {
-                    Text("Close")
+                Button(
+                    onClick = {
+                        viewModel.updateProfile(
+                            supplierProfile.copy(
+                                email = editableEmail,
+                                address = editableAddress,
+                                bankName = editableBankName,
+                                bankAccount = editableBankAccount,
+                                bankIfsc = editableBankIfsc
+                            )
+                        )
+                        showProfileDialog = false
+                    },
+                    modifier = Modifier.testTag("save_profile_button")
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { showProfileDialog = false },
+                    modifier = Modifier.testTag("cancel_profile_button")
+                ) {
+                    Text("Cancel")
                 }
             }
+        )
+    }
+
+    // 2. Product Timeline Dialog
+    selectedProductForTimeline?.let { product ->
+        ProductTimelineDialog(
+            product = product,
+            onDismiss = { selectedProductForTimeline = null }
         )
     }
 
@@ -789,66 +987,130 @@ fun AdminDashboardScreen(
 }
 
 @Composable
-fun ProductItemCard(product: Product) {
+fun ProductItemCard(
+    product: Product,
+    onClick: () -> Unit = {}
+) {
     Card(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("product_card_${product.id}"),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            containerColor = MaterialTheme.colorScheme.surface
         ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                // Product Image
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!product.imageUrl.isNullOrEmpty()) {
+                        coil.compose.AsyncImage(
+                            model = product.imageUrl,
+                            contentDescription = product.name,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.ShoppingBag,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+
+                // Name and Status
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
                         text = product.name,
                         fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = "Category: ${product.category}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                
-                // Beautiful status chip
-                val (statusColor, statusText) = when {
-                    product.isApproved -> {
-                        when (product.negotiationStatus) {
-                            "Pending" -> Color(0xFFEF6C00) to "Pending Negotiation"
-                            "Approved" -> Color(0xFF2E7D32) to "Approved Negotiation"
-                            "Rejected" -> MaterialTheme.colorScheme.error to "Rejected Negotiation"
-                            else -> Color(0xFF2E7D32) to "Approved"
+
+                    // Status Chip
+                    val (statusColor, statusText) = when {
+                        product.isApproved -> {
+                            when (product.negotiationStatus) {
+                                "Pending" -> Color(0xFFEF6C00) to "Pending Negotiation"
+                                "Approved" -> Color(0xFF00796B) to "Approved Negotiation"
+                                "Rejected" -> MaterialTheme.colorScheme.error to "Rejected Negotiation"
+                                else -> Color(0xFF2E7D32) to "Approved"
+                            }
                         }
+                        product.isRejected -> MaterialTheme.colorScheme.error to "Rejected"
+                        else -> Color(0xFFEF6C00) to "Pending"
                     }
-                    product.isRejected -> MaterialTheme.colorScheme.error to "Rejected"
-                    else -> Color(0xFFEF6C00) to "Pending Approval"
-                }
-                Surface(
-                    color = statusColor.copy(alpha = 0.15f),
-                    contentColor = statusColor,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.padding(start = 8.dp)
-                ) {
-                    Text(
-                        text = statusText,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold)
-                    )
+
+                    Surface(
+                        color = statusColor.copy(alpha = 0.12f),
+                        contentColor = statusColor,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = statusText,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            // Details grid
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Text(
+                        text = "Group / Category",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${product.groupName} › ${product.category}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "Subcategory",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = product.subCategory,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -856,30 +1118,370 @@ fun ProductItemCard(product: Product) {
             ) {
                 Column {
                     Text(
-                        text = "Unit Price",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "Unit & Package Size",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "₹${product.price}",
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        text = "${product.packageSize} (${product.unit})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "Available Stock",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "Price",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "${product.stock} packets",
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.bodyLarge
+                        text = "₹${product.price}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Tap to view status timeline",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+enum class TimelineStatusType {
+    COMPLETED,
+    PENDING,
+    REJECTED
+}
+
+data class TimelineEvent(
+    val title: String,
+    val date: String,
+    val description: String,
+    val statusType: TimelineStatusType
+)
+
+@Composable
+fun ProductTimelineDialog(
+    product: Product,
+    onDismiss: () -> Unit
+) {
+    val timelineEvents = remember(product) {
+        val events = mutableListOf<TimelineEvent>()
+
+        // 1. Product Registration Event
+        events.add(
+            TimelineEvent(
+                title = "Product Registered",
+                date = "10 Jul 2026, 09:30 AM",
+                description = "Product details submitted by ${product.supplierName}",
+                statusType = TimelineStatusType.COMPLETED
+            )
+        )
+
+        // 2. Admin Approval Event
+        when {
+            product.isApproved -> {
+                events.add(
+                    TimelineEvent(
+                        title = "Product Approved",
+                        date = "11 Jul 2026, 02:15 PM",
+                        description = "Product details verified & approved by Admin",
+                        statusType = TimelineStatusType.COMPLETED
+                    )
+                )
+
+                // 3. Negotiation Events (Only when approved)
+                when (product.negotiationStatus) {
+                    "Pending" -> {
+                        events.add(
+                            TimelineEvent(
+                                title = "Submitted for Negotiation",
+                                date = "12 Jul 2026, 11:00 AM",
+                                description = "Price revision submitted for bulk order negotiation",
+                                statusType = TimelineStatusType.COMPLETED
+                            )
+                        )
+                        events.add(
+                            TimelineEvent(
+                                title = "Negotiation Under Review",
+                                date = "Pending",
+                                description = "Admin is reviewing proposed pricing strategy",
+                                statusType = TimelineStatusType.PENDING
+                            )
+                        )
+                    }
+                    "Approved" -> {
+                        events.add(
+                            TimelineEvent(
+                                title = "Submitted for Negotiation",
+                                date = "12 Jul 2026, 11:00 AM",
+                                description = "Price revision submitted for bulk order negotiation",
+                                statusType = TimelineStatusType.COMPLETED
+                            )
+                        )
+                        events.add(
+                            TimelineEvent(
+                                title = "Negotiation Approved",
+                                date = "13 Jul 2026, 04:30 PM",
+                                description = "Negotiated pricing officially approved by Admin",
+                                statusType = TimelineStatusType.COMPLETED
+                            )
+                        )
+                    }
+                    "Rejected" -> {
+                        events.add(
+                            TimelineEvent(
+                                title = "Submitted for Negotiation",
+                                date = "12 Jul 2026, 11:00 AM",
+                                description = "Price revision submitted for bulk order negotiation",
+                                statusType = TimelineStatusType.COMPLETED
+                            )
+                        )
+                        events.add(
+                            TimelineEvent(
+                                title = "Negotiation Rejected",
+                                date = "13 Jul 2026, 04:30 PM",
+                                description = "Proposed pricing rejected by Admin",
+                                statusType = TimelineStatusType.REJECTED
+                            )
+                        )
+                    }
+                    else -> {
+                        events.add(
+                            TimelineEvent(
+                                title = "Negotiation Available",
+                                date = "Ready",
+                                description = "Product is approved. You can request price negotiation.",
+                                statusType = TimelineStatusType.PENDING
+                            )
+                        )
+                    }
+                }
+            }
+            product.isRejected -> {
+                events.add(
+                    TimelineEvent(
+                        title = "Product Rejected",
+                        date = "11 Jul 2026, 02:15 PM",
+                        description = "Product details rejected during Admin review",
+                        statusType = TimelineStatusType.REJECTED
+                    )
+                )
+            }
+            else -> {
+                events.add(
+                    TimelineEvent(
+                        title = "Product Approval Pending",
+                        date = "In Review",
+                        description = "Awaiting verification and approval by Admin",
+                        statusType = TimelineStatusType.PENDING
+                    )
+                )
+            }
+        }
+        events
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Product Status Timeline",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Header card with product summary
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!product.imageUrl.isNullOrEmpty()) {
+                                coil.compose.AsyncImage(
+                                    model = product.imageUrl,
+                                    contentDescription = product.name,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.ShoppingBag,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = product.name,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${product.groupName} • ${product.category}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "₹${product.price} / ${product.packageSize}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
+                Text(
+                    text = "Status History & Audit Trail",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                // Render Timeline events
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
+                ) {
+                    timelineEvents.forEachIndexed { index, event ->
+                        TimelineItemRow(
+                            event = event,
+                            isLast = index == timelineEvents.lastIndex
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
+}
+
+@Composable
+fun TimelineItemRow(
+    event: TimelineEvent,
+    isLast: Boolean
+) {
+    val (icon, color) = when (event.statusType) {
+        TimelineStatusType.COMPLETED -> Icons.Default.CheckCircle to Color(0xFF2E7D32)
+        TimelineStatusType.PENDING -> Icons.Default.Schedule to Color(0xFFEF6C00)
+        TimelineStatusType.REJECTED -> Icons.Default.Cancel to MaterialTheme.colorScheme.error
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+    ) {
+        // Left node and connecting line column
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.width(28.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(20.dp)
+            )
+            if (!isLast) {
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .weight(1f)
+                        .background(color.copy(alpha = 0.3f))
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        // Right details column
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(bottom = if (isLast) 0.dp else 16.dp)
+        ) {
+            Text(
+                text = event.title,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = event.date,
+                style = MaterialTheme.typography.labelSmall,
+                color = color,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = event.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

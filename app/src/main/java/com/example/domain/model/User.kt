@@ -17,5 +17,8 @@ data class User(
     val role: UserRole,
     val fullName: String,
     val email: String,
+    val address: String = "",
+    val status: String = "Active",
+    val id: Int? = null,
     val branch: String = "Main Branch"
 ) : Serializable

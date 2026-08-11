@@ -11,7 +11,7 @@ class AddProductUseCase(private val repository: ProductRepository) {
         if (product.category.isBlank()) {
             return Result.failure(IllegalArgumentException("Product category cannot be empty"))
         }
-        if (product.price <= 0.0) {
+        if (product.price != null && product.price <= 0.0) {
             return Result.failure(IllegalArgumentException("Product price must be greater than zero"))
         }
         if (product.stock < 0) {

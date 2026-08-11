@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.domain.model.Product
 import com.example.domain.model.PurchaseOrder
 import com.example.domain.model.SupplierProfile
+import com.example.domain.model.TimelineItem
 import com.example.domain.usecase.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -25,13 +26,25 @@ data class DashboardScreenState(
 
 class DashboardViewModel(
     private val getProductsUseCase: GetProductsUseCase,
+    private val refreshProductsUseCase: RefreshProductsUseCase,
     private val addProductUseCase: AddProductUseCase,
     private val getPurchaseOrdersUseCase: GetPurchaseOrdersUseCase,
     private val getSupplierProfileUseCase: GetSupplierProfileUseCase,
     private val uploadChallanUseCase: UploadChallanUseCase,
     private val generateBillUseCase: GenerateBillUseCase,
-    private val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase
+    private val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase,
+    private val getSupplierTimelineUseCase: GetSupplierTimelineUseCase
 ) : ViewModel() {
+
+    init {
+        refreshProducts()
+    }
+
+    fun refreshProducts(supplierId: Int? = null) {
+        viewModelScope.launch {
+            refreshProductsUseCase(supplierId)
+        }
+    }
 
     val screenState: StateFlow<DashboardScreenState> = combine(
         getProductsUseCase(),
@@ -105,28 +118,44 @@ class DashboardViewModel(
             }
         }
     }
+
+    fun getSupplierTimeline(
+        supplierId: Int,
+        productId: Int,
+        packageId: Int,
+        onResult: (Result<List<TimelineItem>>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = getSupplierTimelineUseCase(supplierId, productId, packageId)
+            onResult(result)
+        }
+    }
 }
 
 class DashboardViewModelFactory(
     private val getProductsUseCase: GetProductsUseCase,
+    private val refreshProductsUseCase: RefreshProductsUseCase,
     private val addProductUseCase: AddProductUseCase,
     private val getPurchaseOrdersUseCase: GetPurchaseOrdersUseCase,
     private val getSupplierProfileUseCase: GetSupplierProfileUseCase,
     private val uploadChallanUseCase: UploadChallanUseCase,
     private val generateBillUseCase: GenerateBillUseCase,
-    private val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase
+    private val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase,
+    private val getSupplierTimelineUseCase: GetSupplierTimelineUseCase
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(DashboardViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
             return DashboardViewModel(
                 getProductsUseCase,
+                refreshProductsUseCase,
                 addProductUseCase,
                 getPurchaseOrdersUseCase,
                 getSupplierProfileUseCase,
                 uploadChallanUseCase,
                 generateBillUseCase,
-                updateSupplierProfileUseCase
+                updateSupplierProfileUseCase,
+                getSupplierTimelineUseCase
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")

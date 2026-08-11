@@ -14,12 +14,14 @@ interface AppContainer {
     val productRepository: ProductRepository
     val purchaseOrderRepository: PurchaseOrderRepository
     val getProductsUseCase: GetProductsUseCase
+    val refreshProductsUseCase: RefreshProductsUseCase
     val addProductUseCase: AddProductUseCase
     val getPurchaseOrdersUseCase: GetPurchaseOrdersUseCase
     val getSupplierProfileUseCase: GetSupplierProfileUseCase
     val uploadChallanUseCase: UploadChallanUseCase
     val generateBillUseCase: GenerateBillUseCase
     val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase
+    val getSupplierTimelineUseCase: GetSupplierTimelineUseCase
 }
 
 class AppContainerImpl : AppContainer {
@@ -38,6 +40,9 @@ class AppContainerImpl : AppContainer {
     override val getProductsUseCase: GetProductsUseCase by lazy {
         GetProductsUseCase(productRepository)
     }
+    override val refreshProductsUseCase: RefreshProductsUseCase by lazy {
+        RefreshProductsUseCase(productRepository)
+    }
     override val addProductUseCase: AddProductUseCase by lazy {
         AddProductUseCase(productRepository)
     }
@@ -55,5 +60,8 @@ class AppContainerImpl : AppContainer {
     }
     override val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase by lazy {
         UpdateSupplierProfileUseCase(purchaseOrderRepository)
+    }
+    override val getSupplierTimelineUseCase: GetSupplierTimelineUseCase by lazy {
+        GetSupplierTimelineUseCase(productRepository)
     }
 }

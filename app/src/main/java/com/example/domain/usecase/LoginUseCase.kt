@@ -18,9 +18,6 @@ class LoginUseCase(private val authRepository: AuthRepository) {
         if (password.isEmpty()) {
             return Result.failure(Exception("Password cannot be empty"))
         }
-        if (password.length < 4) {
-            return Result.failure(Exception("Password must be at least 4 characters long"))
-        }
 
         return authRepository.login(userRole, trimmedUser, password)
     }

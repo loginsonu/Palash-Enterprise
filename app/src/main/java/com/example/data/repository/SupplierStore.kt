@@ -133,12 +133,21 @@ object SupplierStore {
     )
     val purchaseOrders: StateFlow<List<PurchaseOrder>> = _purchaseOrders.asStateFlow()
 
+    private val _currentSupplierId = MutableStateFlow<Int>(2)
+    val currentSupplierId: StateFlow<Int> = _currentSupplierId.asStateFlow()
+
+    fun setCurrentSupplierId(id: Int?) {
+        if (id != null) {
+            _currentSupplierId.value = id
+        }
+    }
+
     private val _profile = MutableStateFlow(
         SupplierProfile(
             companyName = "Palash Agro-Chemicals Pvt Ltd",
             gstNumber = "GSTIN-27AABCP1234F1Z5",
             contactPerson = "Rajesh Verma",
-            phone = "+91 98765 43210",
+            phone = "9031788999",
             email = "supplier@palashagro.com",
             address = "Plot 45, Sector 4, GIDC Industrial Estate, Gujarat, India",
             bankName = "State Bank of India",

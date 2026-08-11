@@ -38,18 +38,23 @@ import com.example.domain.model.Product
 import com.example.domain.model.PurchaseOrder
 import com.example.domain.model.DeliveryChallan
 import com.example.domain.model.SupplierProfile
+import com.example.domain.model.TimelineItem
+import com.example.data.repository.SupplierStore
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.ui.theme.MyApplicationTheme
 import com.example.data.repository.ProductRepositoryImpl
 import com.example.data.repository.PurchaseOrderRepositoryImpl
 import com.example.domain.usecase.GetProductsUseCase
+import com.example.domain.usecase.RefreshProductsUseCase
 import com.example.domain.usecase.AddProductUseCase
 import com.example.domain.usecase.GetPurchaseOrdersUseCase
 import com.example.domain.usecase.GetSupplierProfileUseCase
 import com.example.domain.usecase.UploadChallanUseCase
 import com.example.domain.usecase.GenerateBillUseCase
 import com.example.domain.usecase.UpdateSupplierProfileUseCase
+import com.example.domain.usecase.GetSupplierTimelineUseCase
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -255,14 +260,21 @@ fun AdminDashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val statusOptions = listOf(
-                                "All",
-                                "Pending",
-                                "Approved",
-                                "Rejected",
-                                "Pending Negotiation",
-                                "Approved Negotiation"
-                            )
+                            val statusOptions = remember(productsList) {
+                                val standardStatuses = listOf(
+                                    "Pending at QC",
+                                    "Rejected by QC",
+                                    "Approved by QC",
+                                    "Negotiation Pending",
+                                    "Negotiation Approved",
+                                    "Negotiation Rejected"
+                                )
+                                val fromProducts = productsList.mapNotNull { p ->
+                                    p.lastStatus?.takeIf { it.isNotBlank() }
+                                }.distinct()
+                                val allOptions = (standardStatuses + fromProducts).distinct()
+                                listOf("All") + allOptions
+                            }
                             var showStatusMenu by remember { mutableStateOf(false) }
 
                             Box {
@@ -375,18 +387,7 @@ fun AdminDashboardScreen(
                                     product.category.contains(searchQuery, ignoreCase = true) ||
                                     product.subCategory.contains(searchQuery, ignoreCase = true)
 
-                                val status = when {
-                                    product.isApproved -> {
-                                        when (product.negotiationStatus) {
-                                            "Pending" -> "Pending Negotiation"
-                                            "Approved" -> "Approved Negotiation"
-                                            "Rejected" -> "Rejected Negotiation"
-                                            else -> "Approved"
-                                        }
-                                    }
-                                    product.isRejected -> "Rejected"
-                                    else -> "Pending"
-                                }
+                                val status = product.lastStatus?.takeIf { it.isNotBlank() } ?: "Pending at QC"
 
                                 val matchesStatus = selectedStatusFilter == "All" || status.equals(selectedStatusFilter, ignoreCase = true)
                                 val matchesSize = selectedPackageSizeFilter == "All" || product.packageSize.equals(selectedPackageSizeFilter, ignoreCase = true)
@@ -493,7 +494,7 @@ fun AdminDashboardScreen(
                     ProfileInfoRow("Company Name", supplierProfile.companyName)
                     ProfileInfoRow("GSTIN", supplierProfile.gstNumber)
                     ProfileInfoRow("Contact Person", supplierProfile.contactPerson)
-                    ProfileInfoRow("Phone", supplierProfile.phone)
+                    ProfileInfoRow("Mobile Number", supplierProfile.phone)
 
                     HorizontalDivider()
 
@@ -571,6 +572,7 @@ fun AdminDashboardScreen(
                     onClick = {
                         viewModel.updateProfile(
                             supplierProfile.copy(
+                                phone = supplierProfile.phone,
                                 email = editableEmail,
                                 address = editableAddress,
                                 bankName = editableBankName,
@@ -600,6 +602,7 @@ fun AdminDashboardScreen(
     selectedProductForTimeline?.let { product ->
         ProductTimelineDialog(
             product = product,
+            viewModel = viewModel,
             onDismiss = { selectedProductForTimeline = null }
         )
     }
@@ -991,6 +994,8 @@ fun ProductItemCard(
     product: Product,
     onClick: () -> Unit = {}
 ) {
+    var showUpdateStockDialog by remember { mutableStateOf(false) }
+
     Card(
         onClick = onClick,
         modifier = Modifier
@@ -1050,17 +1055,13 @@ fun ProductItemCard(
                     )
 
                     // Status Chip
-                    val (statusColor, statusText) = when {
-                        product.isApproved -> {
-                            when (product.negotiationStatus) {
-                                "Pending" -> Color(0xFFEF6C00) to "Pending Negotiation"
-                                "Approved" -> Color(0xFF00796B) to "Approved Negotiation"
-                                "Rejected" -> MaterialTheme.colorScheme.error to "Rejected Negotiation"
-                                else -> Color(0xFF2E7D32) to "Approved"
-                            }
-                        }
-                        product.isRejected -> MaterialTheme.colorScheme.error to "Rejected"
-                        else -> Color(0xFFEF6C00) to "Pending"
+                    val rawStatus = product.lastStatus?.takeIf { it.isNotBlank() } ?: "Pending at QC"
+                    val statusText = rawStatus
+                    val statusColor = when {
+                        rawStatus.contains("Approved", ignoreCase = true) -> Color(0xFF2E7D32)
+                        rawStatus.contains("Rejected", ignoreCase = true) -> MaterialTheme.colorScheme.error
+                        rawStatus.contains("Pending", ignoreCase = true) || rawStatus.contains("Negotiation", ignoreCase = true) -> Color(0xFFEF6C00)
+                        else -> MaterialTheme.colorScheme.primary
                     }
 
                     Surface(
@@ -1123,19 +1124,22 @@ fun ProductItemCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "${product.packageSize} (${product.unit})",
+                        text = if (product.packageSize.isNotBlank()) product.packageSize else product.unit,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "Price",
+                        text = "MRP",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val priceFormatted = if (product.price != null && product.price > 0.0) {
+                        if (product.price % 1.0 == 0.0) "₹${product.price.toLong()}" else "₹${product.price}"
+                    } else "N/A"
                     Text(
-                        text = "₹${product.price}",
+                        text = priceFormatted,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -1147,25 +1151,177 @@ fun ProductItemCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Tap to view status timeline",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
+                val isNegotiationApproved = product.lastStatus?.trim()?.equals("Negotiation Approved", ignoreCase = true) == true
+                if (isNegotiationApproved) {
+                    OutlinedButton(
+                        onClick = { showUpdateStockDialog = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Update Stock",
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Update Stock",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { onClick() }
+                ) {
+                    Text(
+                        text = "Status timeline",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }
+
+    if (showUpdateStockDialog) {
+        UpdateStockDialog(
+            product = product,
+            onDismiss = { showUpdateStockDialog = false }
+        )
+    }
+}
+
+@Composable
+fun UpdateStockDialog(
+    product: Product,
+    onDismiss: () -> Unit
+) {
+    var stockText by remember { mutableStateOf(if (product.stock > 0) product.stock.toString() else "") }
+    var isLoading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = { if (!isLoading) onDismiss() },
+        title = {
+            Text(
+                text = "Update Available Stock",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = product.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (product.packageSize.isNotBlank()) {
+                    Text(
+                        text = "Pack Size: ${product.packageSize}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                OutlinedTextField(
+                    value = stockText,
+                    onValueChange = {
+                        stockText = it
+                        errorMessage = null
+                    },
+                    label = { Text("Available Stock Quantity") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    isError = errorMessage != null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isLoading && stockText.isNotBlank(),
+                onClick = {
+                    val stockVal = stockText.toIntOrNull()
+                    if (stockVal == null || stockVal < 0) {
+                        errorMessage = "Please enter a valid stock number"
+                        return@Button
+                    }
+                    val supplierId = product.rawSupplierId ?: com.example.data.repository.SupplierStore.currentSupplierId.value
+                    val productId = product.rawProductId ?: product.id.toIntOrNull() ?: 0
+                    val packSize = product.rawPackageId ?: 1
+                    val updateBy = com.example.data.repository.SupplierStore.profile.value.contactPerson.ifBlank { "Supplier" }
+
+                    isLoading = true
+                    errorMessage = null
+
+                    scope.launch {
+                        val repository = ProductRepositoryImpl()
+                        val result = repository.updateStock(
+                            supplierId = supplierId,
+                            productId = productId,
+                            packSize = packSize,
+                            stockAvailable = stockVal,
+                            stockUpdateBy = updateBy
+                        )
+                        isLoading = false
+                        result.onSuccess { msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                        }.onFailure { err ->
+                            errorMessage = err.localizedMessage ?: "Failed to update stock"
+                            Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text("Update Stock")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !isLoading,
+                onClick = onDismiss
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 enum class TimelineStatusType {
@@ -1184,123 +1340,54 @@ data class TimelineEvent(
 @Composable
 fun ProductTimelineDialog(
     product: Product,
+    viewModel: DashboardViewModel,
     onDismiss: () -> Unit
 ) {
-    val timelineEvents = remember(product) {
-        val events = mutableListOf<TimelineEvent>()
+    var isLoading by remember { mutableStateOf(true) }
+    var timelineItems by remember { mutableStateOf<List<TimelineItem>>(emptyList()) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
-        // 1. Product Registration Event
-        events.add(
-            TimelineEvent(
-                title = "Product Registered",
-                date = "10 Jul 2026, 09:30 AM",
-                description = "Product details submitted by ${product.supplierName}",
-                statusType = TimelineStatusType.COMPLETED
-            )
-        )
+    fun fetchTimeline() {
+        isLoading = true
+        errorMessage = null
+        val supplierId = product.rawSupplierId ?: SupplierStore.currentSupplierId.value
+        val productId = product.rawProductId ?: product.id.toIntOrNull() ?: 1
+        val packageId = product.rawPackageId ?: 1
 
-        // 2. Admin Approval Event
-        when {
-            product.isApproved -> {
-                events.add(
-                    TimelineEvent(
-                        title = "Product Approved",
-                        date = "11 Jul 2026, 02:15 PM",
-                        description = "Product details verified & approved by Admin",
-                        statusType = TimelineStatusType.COMPLETED
-                    )
-                )
-
-                // 3. Negotiation Events (Only when approved)
-                when (product.negotiationStatus) {
-                    "Pending" -> {
-                        events.add(
-                            TimelineEvent(
-                                title = "Submitted for Negotiation",
-                                date = "12 Jul 2026, 11:00 AM",
-                                description = "Price revision submitted for bulk order negotiation",
-                                statusType = TimelineStatusType.COMPLETED
-                            )
-                        )
-                        events.add(
-                            TimelineEvent(
-                                title = "Negotiation Under Review",
-                                date = "Pending",
-                                description = "Admin is reviewing proposed pricing strategy",
-                                statusType = TimelineStatusType.PENDING
-                            )
-                        )
-                    }
-                    "Approved" -> {
-                        events.add(
-                            TimelineEvent(
-                                title = "Submitted for Negotiation",
-                                date = "12 Jul 2026, 11:00 AM",
-                                description = "Price revision submitted for bulk order negotiation",
-                                statusType = TimelineStatusType.COMPLETED
-                            )
-                        )
-                        events.add(
-                            TimelineEvent(
-                                title = "Negotiation Approved",
-                                date = "13 Jul 2026, 04:30 PM",
-                                description = "Negotiated pricing officially approved by Admin",
-                                statusType = TimelineStatusType.COMPLETED
-                            )
-                        )
-                    }
-                    "Rejected" -> {
-                        events.add(
-                            TimelineEvent(
-                                title = "Submitted for Negotiation",
-                                date = "12 Jul 2026, 11:00 AM",
-                                description = "Price revision submitted for bulk order negotiation",
-                                statusType = TimelineStatusType.COMPLETED
-                            )
-                        )
-                        events.add(
-                            TimelineEvent(
-                                title = "Negotiation Rejected",
-                                date = "13 Jul 2026, 04:30 PM",
-                                description = "Proposed pricing rejected by Admin",
-                                statusType = TimelineStatusType.REJECTED
-                            )
-                        )
-                    }
-                    else -> {
-                        events.add(
-                            TimelineEvent(
-                                title = "Negotiation Available",
-                                date = "Ready",
-                                description = "Product is approved. You can request price negotiation.",
-                                statusType = TimelineStatusType.PENDING
-                            )
-                        )
-                    }
-                }
-            }
-            product.isRejected -> {
-                events.add(
-                    TimelineEvent(
-                        title = "Product Rejected",
-                        date = "11 Jul 2026, 02:15 PM",
-                        description = "Product details rejected during Admin review",
-                        statusType = TimelineStatusType.REJECTED
-                    )
-                )
-            }
-            else -> {
-                events.add(
-                    TimelineEvent(
-                        title = "Product Approval Pending",
-                        date = "In Review",
-                        description = "Awaiting verification and approval by Admin",
-                        statusType = TimelineStatusType.PENDING
-                    )
-                )
+        viewModel.getSupplierTimeline(supplierId, productId, packageId) { result ->
+            isLoading = false
+            result.onSuccess { items ->
+                timelineItems = items
+            }.onFailure { err ->
+                errorMessage = err.message ?: "Failed to load product timeline"
             }
         }
-        events
+    }
+
+    LaunchedEffect(product) {
+        fetchTimeline()
+    }
+
+    val timelineEvents = remember(timelineItems) {
+        timelineItems.map { item ->
+            val statusType = when {
+                item.status.equals("COMPLETED", ignoreCase = true) ||
+                        item.status.contains("Approved", ignoreCase = true) ||
+                        item.status.contains("Approve", ignoreCase = true) -> TimelineStatusType.COMPLETED
+
+                item.status.equals("REJECTED", ignoreCase = true) ||
+                        item.status.contains("Rejected", ignoreCase = true) ||
+                        item.status.contains("Reject", ignoreCase = true) -> TimelineStatusType.REJECTED
+
+                else -> TimelineStatusType.PENDING
+            }
+            TimelineEvent(
+                title = item.title,
+                date = item.date,
+                description = item.description,
+                statusType = statusType
+            )
+        }
     }
 
     AlertDialog(
@@ -1379,7 +1466,7 @@ fun ProductTimelineDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "₹${product.price} / ${product.packageSize}",
+                                text = if (product.price != null && product.price > 0.0) "₹${product.price} / ${product.packageSize}" else product.packageSize,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -1398,15 +1485,56 @@ fun ProductTimelineDialog(
                 )
 
                 // Render Timeline events
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    timelineEvents.forEachIndexed { index, event ->
-                        TimelineItemRow(
-                            event = event,
-                            isLast = index == timelineEvents.lastIndex
+                when {
+                    isLoading -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    errorMessage != null -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = errorMessage ?: "Error loading timeline",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(onClick = { fetchTimeline() }) {
+                                Text("Retry")
+                            }
+                        }
+                    }
+                    timelineEvents.isEmpty() -> {
+                        Text(
+                            text = "No status timeline events available for this product.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp)
                         )
+                    }
+                    else -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(0.dp)
+                        ) {
+                            timelineEvents.forEachIndexed { index, event ->
+                                TimelineItemRow(
+                                    event = event,
+                                    isLast = index == timelineEvents.lastIndex
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1856,21 +1984,25 @@ fun AdminDashboardScreenPreview() {
     val purchaseOrderRepository = PurchaseOrderRepositoryImpl()
 
     val getProductsUseCase = GetProductsUseCase(productRepository)
+    val refreshProductsUseCase = RefreshProductsUseCase(productRepository)
     val addProductUseCase = AddProductUseCase(productRepository)
     val getPurchaseOrdersUseCase = GetPurchaseOrdersUseCase(purchaseOrderRepository)
     val getSupplierProfileUseCase = GetSupplierProfileUseCase(purchaseOrderRepository)
     val uploadChallanUseCase = UploadChallanUseCase(purchaseOrderRepository)
     val generateBillUseCase = GenerateBillUseCase(purchaseOrderRepository)
     val updateSupplierProfileUseCase = UpdateSupplierProfileUseCase(purchaseOrderRepository)
+    val getSupplierTimelineUseCase = GetSupplierTimelineUseCase(productRepository)
 
     val mockViewModel = DashboardViewModel(
         getProductsUseCase = getProductsUseCase,
+        refreshProductsUseCase = refreshProductsUseCase,
         addProductUseCase = addProductUseCase,
         getPurchaseOrdersUseCase = getPurchaseOrdersUseCase,
         getSupplierProfileUseCase = getSupplierProfileUseCase,
         uploadChallanUseCase = uploadChallanUseCase,
         generateBillUseCase = generateBillUseCase,
-        updateSupplierProfileUseCase = updateSupplierProfileUseCase
+        updateSupplierProfileUseCase = updateSupplierProfileUseCase,
+        getSupplierTimelineUseCase = getSupplierTimelineUseCase
     )
 
     MyApplicationTheme {

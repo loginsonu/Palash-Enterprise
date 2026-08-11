@@ -32,12 +32,14 @@ class MainActivity : ComponentActivity() {
         val loginViewModelFactory = LoginViewModelFactory(appContainer.loginUseCase)
         val dashboardViewModelFactory = DashboardViewModelFactory(
             getProductsUseCase = appContainer.getProductsUseCase,
+            refreshProductsUseCase = appContainer.refreshProductsUseCase,
             addProductUseCase = appContainer.addProductUseCase,
             getPurchaseOrdersUseCase = appContainer.getPurchaseOrdersUseCase,
             getSupplierProfileUseCase = appContainer.getSupplierProfileUseCase,
             uploadChallanUseCase = appContainer.uploadChallanUseCase,
             generateBillUseCase = appContainer.generateBillUseCase,
-            updateSupplierProfileUseCase = appContainer.updateSupplierProfileUseCase
+            updateSupplierProfileUseCase = appContainer.updateSupplierProfileUseCase,
+            getSupplierTimelineUseCase = appContainer.getSupplierTimelineUseCase
         )
 
         setContent {

@@ -9,5 +9,5 @@ interface PurchaseOrderRepository {
     fun getSupplierProfile(): StateFlow<SupplierProfile>
     suspend fun uploadChallan(orderId: String, fileName: String, pmName: String, smName: String)
     suspend fun generateBill(orderId: String, invoiceNo: String)
-    suspend fun updateProfile(updated: SupplierProfile)
+    suspend fun updateProfile(updated: SupplierProfile): Result<Unit>
 }

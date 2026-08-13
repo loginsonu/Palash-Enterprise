@@ -79,47 +79,17 @@ fun AdminDashboardScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatusFilter by remember { mutableStateOf("All") }
     var selectedPackageSizeFilter by remember { mutableStateOf("All") }
+    var poSearchQuery by remember { mutableStateOf("") }
+    var selectedPOStatusFilter by remember { mutableStateOf("All") }
     
     // Modals controllers
     var showProfileDialog by remember { mutableStateOf(false) }
     var selectedProductForTimeline by remember { mutableStateOf<Product?>(null) }
     var selectedPOForAction by remember { mutableStateOf<PurchaseOrder?>(null) }
-    var activePOActionType by remember { mutableStateOf<String?>(null) } // "upload_challan", "generate_bill"
-
-    // Form states - Upload Challan
-    var challanFileName by remember { mutableStateOf("") }
-    var pmSignature by remember { mutableStateOf("") }
-    var smSignature by remember { mutableStateOf("") }
-    
-    // Form states - Camera & Gallery selections
-    var challanUploadSource by remember { mutableStateOf<String?>(null) } // null, "camera", "gallery"
-    var isCameraCaptured by remember { mutableStateOf(false) }
+    var activePOActionType by remember { mutableStateOf<String?>(null) } // "generate_bill"
 
     // Form states - Submit Bill
     var invoiceNumber by remember { mutableStateOf("") }
-
-    // ActivityResult launchers for real Camera and Gallery actions
-    val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let {
-            val fileName = uri.lastPathSegment ?: "gallery_file"
-            val extension = if (fileName.contains(".")) "" else ".pdf"
-            challanFileName = "$fileName$extension"
-            challanUploadSource = "gallery"
-        }
-    }
-
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bitmap ->
-        if (bitmap != null) {
-            val poId = selectedPOForAction?.id ?: "PO"
-            challanFileName = "camera_capture_${poId}.jpg"
-            isCameraCaptured = true
-            challanUploadSource = "camera"
-        }
-    }
 
     // Handlers for notifications from ViewModel
     LaunchedEffect(viewModel) {
@@ -416,36 +386,174 @@ fun AdminDashboardScreen(
                         }
                     }
                 } else {
-                    // TAB 2: Purchase Orders Screen
-                    if (purchaseOrders.isEmpty()) {
-                        EmptyStateView(
-                            title = "No Purchase Orders",
-                            subtitle = "You will see purchase orders assigned to you by procurement here."
-                        )
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(purchaseOrders) { order ->
-                                PurchaseOrderItemCard(
-                                    order = order,
-                                    onUploadChallanClicked = {
-                                        selectedPOForAction = order
-                                        challanFileName = ""
-                                        pmSignature = ""
-                                        smSignature = ""
-                                        activePOActionType = "upload_challan"
-                                        challanUploadSource = null
-                                        isCameraCaptured = false
-                                    },
-                                    onGenerateBillClicked = {
-                                        selectedPOForAction = order
-                                        invoiceNumber = "INV-2026-${(100..999).random()}"
-                                        activePOActionType = "generate_bill"
-                                    }
+                    // TAB 2: Purchase Orders Screen with Search, Filter & Pending Status at Top
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Search Bar
+                        OutlinedTextField(
+                            value = poSearchQuery,
+                            onValueChange = { poSearchQuery = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("search_po_input"),
+                            placeholder = {
+                                Text(
+                                    text = "Search PO ID, items, status, challan...",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Default.Search, contentDescription = "Search POs")
+                            },
+                            trailingIcon = {
+                                if (poSearchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { poSearchQuery = "" }) {
+                                        Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+
+                        // Filters Row (Status Filter)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val poStatusOptions = listOf("All", "Pending", "In Process", "Final Submitted", "Bill Generated")
+                            var showPOStatusMenu by remember { mutableStateOf(false) }
+
+                            Box {
+                                FilterChip(
+                                    selected = selectedPOStatusFilter != "All",
+                                    onClick = { showPOStatusMenu = true },
+                                    label = {
+                                        Text(
+                                            text = "Status: $selectedPOStatusFilter",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                    },
+                                    modifier = Modifier.testTag("filter_po_status_chip")
+                                )
+
+                                DropdownMenu(
+                                    expanded = showPOStatusMenu,
+                                    onDismissRequest = { showPOStatusMenu = false }
+                                ) {
+                                    poStatusOptions.forEach { status ->
+                                        DropdownMenuItem(
+                                            text = { Text(status) },
+                                            onClick = {
+                                                selectedPOStatusFilter = status
+                                                showPOStatusMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (selectedPOStatusFilter != "All" || poSearchQuery.isNotEmpty()) {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        poSearchQuery = ""
+                                        selectedPOStatusFilter = "All"
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "Reset",
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "Reset PO Filters",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                                        selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer
+                                    ),
+                                    modifier = Modifier.testTag("reset_po_filter_chip")
+                                )
+                            }
+                        }
+
+                        // Filtered and Pending-First Sorted Purchase Orders
+                        val filteredAndSortedPOs = remember(purchaseOrders, poSearchQuery, selectedPOStatusFilter) {
+                            purchaseOrders
+                                .filter { po ->
+                                    val matchesSearch = poSearchQuery.isBlank() ||
+                                            po.id.contains(poSearchQuery, ignoreCase = true) ||
+                                            po.items.contains(poSearchQuery, ignoreCase = true) ||
+                                            po.orderItems.any { item ->
+                                                item.name.contains(poSearchQuery, ignoreCase = true) ||
+                                                item.unit.contains(poSearchQuery, ignoreCase = true)
+                                            } ||
+                                            po.status.contains(poSearchQuery, ignoreCase = true) ||
+                                            po.paymentStatus.contains(poSearchQuery, ignoreCase = true) ||
+                                            (po.invoiceNumber?.contains(poSearchQuery, ignoreCase = true) == true) ||
+                                            po.challans.any { ch -> ch.fileName.contains(poSearchQuery, ignoreCase = true) }
+
+                                    val normalizedStatus = when {
+                                        po.status.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> "Bill Generated"
+                                        po.status.equals("Final Submitted", ignoreCase = true) -> "Final Submitted"
+                                        po.status.equals("In Process", ignoreCase = true) -> "In Process"
+                                        else -> "Pending"
+                                    }
+
+                                    val matchesStatus = selectedPOStatusFilter == "All" || normalizedStatus.equals(selectedPOStatusFilter, ignoreCase = true)
+
+                                    matchesSearch && matchesStatus
+                                }
+                                .sortedBy { po ->
+                                    val statusStr = po.status
+                                    when {
+                                        statusStr.equals("Pending", ignoreCase = true) || statusStr.contains("Pending", ignoreCase = true) -> 0
+                                        statusStr.equals("In Process", ignoreCase = true) || statusStr.contains("Process", ignoreCase = true) -> 1
+                                        statusStr.equals("Final Submitted", ignoreCase = true) || statusStr.contains("Final", ignoreCase = true) -> 2
+                                        statusStr.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> 3
+                                        else -> 4
+                                    }
+                                }
+                        }
+
+                        if (filteredAndSortedPOs.isEmpty()) {
+                            EmptyStateView(
+                                title = "No Purchase Orders Found",
+                                subtitle = if (purchaseOrders.isEmpty()) "You will see purchase orders assigned to you by procurement here." else "No purchase orders match your search or filter parameters."
+                            )
+                        } else {
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(filteredAndSortedPOs) { order ->
+                                    PurchaseOrderItemCard(
+                                        order = order,
+                                        onGenerateBillClicked = {
+                                            selectedPOForAction = order
+                                            invoiceNumber = "INV-2026-${(100..999).random()}"
+                                            activePOActionType = "generate_bill"
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -607,347 +715,9 @@ fun AdminDashboardScreen(
         )
     }
 
-    // 3. Purchase Order Action Dialogs (Challan / Bill)
+    // 3. Purchase Order Action Dialog (Generate Bill)
     selectedPOForAction?.let { po ->
-        if (activePOActionType == "upload_challan") {
-            AlertDialog(
-                onDismissRequest = { selectedPOForAction = null },
-                title = { 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Description, 
-                            contentDescription = null, 
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sign & Upload Challan", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    }
-                },
-                text = {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Order details summary
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = "Order: ${po.id}",
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Text(
-                                    text = "Items: ${po.items}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = "Choose Challan Document Source:",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-
-                        // If no source is selected yet, show options
-                        if (challanUploadSource == null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                // Camera Option Card
-                                Card(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { 
-                                            challanUploadSource = "camera"
-                                            cameraLauncher.launch()
-                                        },
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
-                                    ),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.PhotoCamera,
-                                            contentDescription = "Camera Scan",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(28.dp)
-                                        )
-                                        Text(
-                                            text = "Take Photo",
-                                            fontWeight = FontWeight.Bold,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            textAlign = TextAlign.Center
-                                        )
-                                        Text(
-                                            text = "Camera Scanner",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
-                                }
-
-                                // Gallery Option Card
-                                Card(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { 
-                                            challanUploadSource = "gallery"
-                                        },
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
-                                    ),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.FolderOpen,
-                                            contentDescription = "Gallery Upload",
-                                            tint = MaterialTheme.colorScheme.secondary,
-                                            modifier = Modifier.size(28.dp)
-                                        )
-                                        Text(
-                                            text = "From Gallery",
-                                            fontWeight = FontWeight.Bold,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            textAlign = TextAlign.Center
-                                        )
-                                        Text(
-                                            text = "Image or PDF",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            // Header showing selected source and option to reset
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = if (challanUploadSource == "camera") Icons.Default.PhotoCamera else Icons.Default.FolderOpen,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = if (challanUploadSource == "camera") "Camera Mode" else "Gallery/Files Mode",
-                                        fontWeight = FontWeight.SemiBold,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                                TextButton(
-                                    onClick = {
-                                        challanUploadSource = null
-                                        isCameraCaptured = false
-                                        challanFileName = ""
-                                    }
-                                ) {
-                                    Text("Change Source", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-
-                            // Source details panel
-                            if (challanUploadSource == "camera") {
-                                if (!isCameraCaptured) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                                            .padding(16.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.PhotoCamera,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(36.dp)
-                                        )
-                                        Text(
-                                            text = "Ready to capture Delivery Challan",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = "Use your device camera to take a clear, legible picture of the document.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            textAlign = TextAlign.Center
-                                        )
-                                        Button(
-                                            onClick = { cameraLauncher.launch() },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Launch Camera")
-                                        }
-                                    }
-                                } else {
-                                    // Captured Success Panel
-                                    Surface(
-                                        color = Color(0xFFE8F5E9),
-                                        contentColor = Color(0xFF2E7D32),
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.CheckCircle,
-                                                contentDescription = "Success",
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "Challan Captured (IMAGE)",
-                                                    fontWeight = FontWeight.Bold,
-                                                    style = MaterialTheme.typography.bodySmall
-                                                )
-                                                Text(
-                                                    text = challanFileName,
-                                                    style = MaterialTheme.typography.labelSmall
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = {
-                                                    cameraLauncher.launch()
-                                                }
-                                            ) {
-                                                Icon(Icons.Default.Refresh, contentDescription = "Retake", tint = Color(0xFF2E7D32))
-                                            }
-                                        }
-                                    }
-                                }
-                            } else if (challanUploadSource == "gallery") {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "Select an Image or PDF document from your gallery/files:",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Button(
-                                            onClick = { galleryLauncher.launch("image/*") },
-                                            modifier = Modifier.weight(1f),
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
-                                        ) {
-                                            Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Pick Image", fontSize = 12.sp)
-                                        }
-                                        Button(
-                                            onClick = { galleryLauncher.launch("application/pdf") },
-                                            modifier = Modifier.weight(1f),
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
-                                        ) {
-                                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Pick PDF", fontSize = 12.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Text Field for Simulated File Name (for customization / confirmation)
-                        OutlinedTextField(
-                            value = challanFileName,
-                            onValueChange = { challanFileName = it },
-                            label = { Text("Final Upload File Name") },
-                            modifier = Modifier.fillMaxWidth(),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (challanFileName.lowercase().endsWith(".pdf")) Icons.Default.PictureAsPdf else Icons.Default.Image,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-
-                        Text(
-                            text = "Required Verifications & Signatures:",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-
-                        OutlinedTextField(
-                            value = pmSignature,
-                            onValueChange = { pmSignature = it },
-                            label = { Text("Purchase Manager Verification Name") },
-                            placeholder = { Text("e.g. Vikrant Sharma") },
-                            modifier = Modifier.fillMaxWidth(),
-                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        )
-                        OutlinedTextField(
-                            value = smSignature,
-                            onValueChange = { smSignature = it },
-                            label = { Text("Store Manager Verification Name") },
-                            placeholder = { Text("e.g. Sanjay Gupta") },
-                            modifier = Modifier.fillMaxWidth(),
-                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        )
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (challanFileName.isBlank() || pmSignature.isBlank() || smSignature.isBlank()) {
-                                Toast.makeText(context, "Please complete file selection and signatures", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            viewModel.uploadChallan(po.id, challanFileName, pmSignature, smSignature)
-                            selectedPOForAction = null
-                            activePOActionType = null
-                        }
-                    ) {
-                        Text("Sign & Upload Document")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { selectedPOForAction = null }) {
-                        Text("Cancel")
-                    }
-                }
-            )
-        } else if (activePOActionType == "generate_bill") {
+        if (activePOActionType == "generate_bill") {
             AlertDialog(
                 onDismissRequest = { selectedPOForAction = null },
                 title = { Text("Generate Bill / Submit Invoice", fontWeight = FontWeight.Bold) },
@@ -1617,7 +1387,6 @@ fun TimelineItemRow(
 @Composable
 fun PurchaseOrderItemCard(
     order: PurchaseOrder,
-    onUploadChallanClicked: () -> Unit,
     onGenerateBillClicked: () -> Unit
 ) {
     Card(
@@ -1738,12 +1507,16 @@ fun PurchaseOrderItemCard(
                     )
                 }
                 
-                // Status mapping with color and indicators
-                val (statusColor, displayStatus) = when (order.status) {
-                    "Closed - Bill Generated" -> Color(0xFF2E7D32) to "Bill Generated"
-                    "Challan Uploaded - Awaiting Bill" -> Color(0xFF0288D1) to "Awaiting Bill"
-                    "Delivered - Awaiting Challan" -> Color(0xFFEF6C00) to "Delivered (Unsigned)"
-                    else -> Color(0xFF757575) to "Pending Delivery"
+                // Status mapping: Pending, In Process, Final Submitted, Bill Generated
+                val (statusColor, displayStatus) = when {
+                    order.status.equals("Bill Generated", ignoreCase = true) || order.billGenerated ->
+                        Color(0xFF2E7D32) to "Bill Generated"
+                    order.status.equals("Final Submitted", ignoreCase = true) ->
+                        Color(0xFF1565C0) to "Final Submitted"
+                    order.status.equals("In Process", ignoreCase = true) ->
+                        Color(0xFFEF6C00) to "In Process"
+                    else ->
+                        Color(0xFF757575) to "Pending"
                 }
 
                 Surface(
@@ -1759,14 +1532,28 @@ fun PurchaseOrderItemCard(
                 }
             }
 
-            if (order.challans.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Uploaded Delivery Challans (${order.challans.size})",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Delivery Challans (${order.challans.size})",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            if (order.challans.isEmpty()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "No delivery challans issued yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            } else {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -1846,51 +1633,14 @@ fun PurchaseOrderItemCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
 
-            // Action Buttons based on context
-            when (order.status) {
-                "Delivered - Awaiting Challan" -> {
-                    Button(
-                        onClick = onUploadChallanClicked,
-                        modifier = Modifier.fillMaxWidth().testTag("upload_challan_action"),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                    ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sign & Upload Delivery Challan")
-                    }
-                }
-                "Challan Uploaded - Awaiting Bill" -> {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Button(
-                            onClick = onGenerateBillClicked,
-                            modifier = Modifier.fillMaxWidth().testTag("generate_bill_action"),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                        ) {
-                            Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Submit Invoice / Generate Bill")
-                        }
-                        
-                        OutlinedButton(
-                            onClick = onUploadChallanClicked,
-                            modifier = Modifier.fillMaxWidth().testTag("upload_another_challan_action"),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Upload Another Delivery Challan")
-                        }
-                    }
-                }
-                "Closed - Bill Generated" -> {
+            // Action section according to status
+            when {
+                order.status.equals("Bill Generated", ignoreCase = true) || order.billGenerated -> {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                            .padding(8.dp),
+                            .padding(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1898,7 +1648,7 @@ fun PurchaseOrderItemCard(
                             Icons.Default.DoneAll,
                             contentDescription = "Done",
                             tint = Color(0xFF2E7D32),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                         Column {
                             Text(
@@ -1907,17 +1657,36 @@ fun PurchaseOrderItemCard(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Payment: ${order.paymentStatus} (${order.paymentDate ?: "Processing"})",
+                                text = "Payment Status: ${order.paymentStatus} (${order.paymentDate ?: "Processing"})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
-                else -> {
-                    // Pending Delivery status info
+                order.status.equals("Final Submitted", ignoreCase = true) -> {
+                    Button(
+                        onClick = onGenerateBillClicked,
+                        modifier = Modifier.fillMaxWidth().testTag("generate_bill_action"),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Generate Bill")
+                    }
+                }
+                order.status.equals("In Process", ignoreCase = true) -> {
                     Text(
-                        text = "⌛ Logistics are preparing dispatch to central warehouses.",
+                        text = "⌛ Challans received from API. Awaiting final submission.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    )
+                }
+                else -> {
+                    Text(
+                        text = "⌛ Order pending. Delivery challans will arrive via API.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

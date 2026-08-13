@@ -62,7 +62,7 @@ object SupplierStore {
                     PurchaseOrderItem("Pest Control Spray Liquid", 50, "Bottles", 300.0)
                 ),
                 amount = 120000.0,
-                status = "Closed - Bill Generated",
+                status = "Bill Generated",
                 challanFileName = "challan_neem_signed.pdf",
                 signedByPurchaseManager = "Vikrant Sharma",
                 signedByStoreManager = "Sanjay Gupta",
@@ -73,11 +73,18 @@ object SupplierStore {
                 paymentDate = "10 Jul 2026",
                 challans = listOf(
                     DeliveryChallan(
-                        id = "CH-1",
-                        fileName = "challan_neem_signed.pdf",
+                        id = "CH-001",
+                        fileName = "challan_neem_batch1.pdf",
                         signedByPurchaseManager = "Vikrant Sharma",
                         signedByStoreManager = "Sanjay Gupta",
                         date = "15 Jun 2026"
+                    ),
+                    DeliveryChallan(
+                        id = "CH-002",
+                        fileName = "challan_neem_batch2.pdf",
+                        signedByPurchaseManager = "Vikrant Sharma",
+                        signedByStoreManager = "Sanjay Gupta",
+                        date = "18 Jun 2026"
                     )
                 )
             ),
@@ -90,8 +97,24 @@ object SupplierStore {
                     PurchaseOrderItem("Copper Sulphate Crystals", 20, "Bags", 750.0)
                 ),
                 amount = 195000.0,
-                status = "Delivered - Awaiting Challan",
-                paymentStatus = "Awaiting Challan"
+                status = "Final Submitted",
+                paymentStatus = "Awaiting Bill",
+                challans = listOf(
+                    DeliveryChallan(
+                        id = "CH-101",
+                        fileName = "challan_zinc_sulphate.pdf",
+                        signedByPurchaseManager = "Vikrant Sharma",
+                        signedByStoreManager = "Sanjay Gupta",
+                        date = "30 Jun 2026"
+                    ),
+                    DeliveryChallan(
+                        id = "CH-102",
+                        fileName = "challan_copper_sulphate.pdf",
+                        signedByPurchaseManager = "Vikrant Sharma",
+                        signedByStoreManager = "Sanjay Gupta",
+                        date = "02 Jul 2026"
+                    )
+                )
             ),
             PurchaseOrder(
                 id = "PO-2026-883",
@@ -102,14 +125,11 @@ object SupplierStore {
                     PurchaseOrderItem("Urea (Neem Coated)", 100, "Bags", 200.0)
                 ),
                 amount = 65000.0,
-                status = "Challan Uploaded - Awaiting Bill",
-                challanFileName = "vermicompost_receipt.pdf",
-                signedByPurchaseManager = "Vikrant Sharma",
-                signedByStoreManager = "Sanjay Gupta",
-                paymentStatus = "Awaiting Bill",
+                status = "In Process",
+                paymentStatus = "In Process",
                 challans = listOf(
                     DeliveryChallan(
-                        id = "CH-1",
+                        id = "CH-201",
                         fileName = "vermicompost_receipt.pdf",
                         signedByPurchaseManager = "Vikrant Sharma",
                         signedByStoreManager = "Sanjay Gupta",
@@ -126,8 +146,9 @@ object SupplierStore {
                     PurchaseOrderItem("Muriate of Potash (MOP)", 50, "Bags", 700.0)
                 ),
                 amount = 310000.0,
-                status = "Pending Delivery",
-                paymentStatus = "N/A"
+                status = "Pending",
+                paymentStatus = "N/A",
+                challans = emptyList()
             )
         )
     )
@@ -173,11 +194,11 @@ object SupplierStore {
                     date = "Today"
                 )
                 po.copy(
-                    status = "Challan Uploaded - Awaiting Bill",
+                    status = "In Process",
                     challanFileName = fileName,
                     signedByPurchaseManager = purchaseManager,
                     signedByStoreManager = storeManager,
-                    paymentStatus = "Awaiting Bill",
+                    paymentStatus = "In Process",
                     challans = po.challans + newChallan
                 )
             } else po
@@ -188,7 +209,7 @@ object SupplierStore {
         _purchaseOrders.value = _purchaseOrders.value.map { po ->
             if (po.id == orderId) {
                 po.copy(
-                    status = "Closed - Bill Generated",
+                    status = "Bill Generated",
                     billGenerated = true,
                     invoiceNumber = invoiceNo,
                     paymentStatus = "Processing"

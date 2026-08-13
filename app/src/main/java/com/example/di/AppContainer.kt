@@ -22,6 +22,7 @@ interface AppContainer {
     val generateBillUseCase: GenerateBillUseCase
     val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase
     val getSupplierTimelineUseCase: GetSupplierTimelineUseCase
+    val updateStockUseCase: UpdateStockUseCase
 }
 
 class AppContainerImpl : AppContainer {
@@ -63,5 +64,8 @@ class AppContainerImpl : AppContainer {
     }
     override val getSupplierTimelineUseCase: GetSupplierTimelineUseCase by lazy {
         GetSupplierTimelineUseCase(productRepository)
+    }
+    override val updateStockUseCase: UpdateStockUseCase by lazy {
+        UpdateStockUseCase(productRepository)
     }
 }

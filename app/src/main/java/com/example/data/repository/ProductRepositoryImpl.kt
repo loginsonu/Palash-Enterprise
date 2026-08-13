@@ -150,7 +150,7 @@ class ProductRepositoryImpl(
             unit = unitName ?: "KG",
             packageSize = sizeStr,
             price = mrp,
-            stock = 0,
+            stock = stockAvailable ?: 0,
             supplierName = supplierName ?: "Supplier",
             imageUrl = imagePath,
             isApproved = approved,

@@ -23,5 +23,6 @@ data class SupplierProductDto(
     @Json(name = "status") val status: String?,
     @Json(name = "negotiationStatus") val negotiationStatus: String?,
     @Json(name = "lastStatus") val lastStatus: String?,
-    @Json(name = "mrp") val mrp: Double?
+    @Json(name = "mrp") val mrp: Double?,
+    @Json(name = "stockAvailable") val stockAvailable: Int? = 0
 )

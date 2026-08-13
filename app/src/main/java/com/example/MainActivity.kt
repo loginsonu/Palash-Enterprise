@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
             uploadChallanUseCase = appContainer.uploadChallanUseCase,
             generateBillUseCase = appContainer.generateBillUseCase,
             updateSupplierProfileUseCase = appContainer.updateSupplierProfileUseCase,
-            getSupplierTimelineUseCase = appContainer.getSupplierTimelineUseCase
+            getSupplierTimelineUseCase = appContainer.getSupplierTimelineUseCase,
+            updateStockUseCase = appContainer.updateStockUseCase
         )
 
         setContent {

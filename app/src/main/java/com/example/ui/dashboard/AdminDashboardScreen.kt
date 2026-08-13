@@ -379,7 +379,9 @@ fun AdminDashboardScreen(
                                 items(filteredProducts) { product ->
                                     ProductItemCard(
                                         product = product,
-                                        onClick = { selectedProductForTimeline = product }
+                                        viewModel = viewModel,
+                                        onClick = { selectedProductForTimeline = product },
+                                        onStockUpdated = { viewModel.refreshProducts() }
                                     )
                                 }
                             }
@@ -762,7 +764,9 @@ fun AdminDashboardScreen(
 @Composable
 fun ProductItemCard(
     product: Product,
-    onClick: () -> Unit = {}
+    viewModel: DashboardViewModel? = null,
+    onClick: () -> Unit = {},
+    onStockUpdated: () -> Unit = {}
 ) {
     var showUpdateStockDialog by remember { mutableStateOf(false) }
 
@@ -885,9 +889,10 @@ fun ProductItemCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f, fill = false)) {
                     Text(
                         text = "Unit & Package Size",
                         style = MaterialTheme.typography.labelSmall,
@@ -898,6 +903,24 @@ fun ProductItemCard(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Stock Available",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        color = if (product.stock > 0) Color(0xFFE8F5E9) else Color(0xFFFFEBEE),
+                        contentColor = if (product.stock > 0) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = "${product.stock}",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
@@ -973,7 +996,9 @@ fun ProductItemCard(
     if (showUpdateStockDialog) {
         UpdateStockDialog(
             product = product,
-            onDismiss = { showUpdateStockDialog = false }
+            viewModel = viewModel,
+            onDismiss = { showUpdateStockDialog = false },
+            onStockUpdated = onStockUpdated
         )
     }
 }
@@ -981,7 +1006,9 @@ fun ProductItemCard(
 @Composable
 fun UpdateStockDialog(
     product: Product,
-    onDismiss: () -> Unit
+    viewModel: DashboardViewModel? = null,
+    onDismiss: () -> Unit,
+    onStockUpdated: () -> Unit = {}
 ) {
     var stockText by remember { mutableStateOf(if (product.stock > 0) product.stock.toString() else "") }
     var isLoading by remember { mutableStateOf(false) }
@@ -1052,22 +1079,43 @@ fun UpdateStockDialog(
                     isLoading = true
                     errorMessage = null
 
-                    scope.launch {
-                        val repository = ProductRepositoryImpl()
-                        val result = repository.updateStock(
+                    if (viewModel != null) {
+                        viewModel.updateStock(
                             supplierId = supplierId,
                             productId = productId,
                             packSize = packSize,
                             stockAvailable = stockVal,
                             stockUpdateBy = updateBy
-                        )
-                        isLoading = false
-                        result.onSuccess { msg ->
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            onDismiss()
-                        }.onFailure { err ->
-                            errorMessage = err.localizedMessage ?: "Failed to update stock"
-                            Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
+                        ) { result ->
+                            isLoading = false
+                            result.onSuccess { msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                onStockUpdated()
+                                onDismiss()
+                            }.onFailure { err ->
+                                errorMessage = err.localizedMessage ?: "Failed to update stock"
+                                Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    } else {
+                        scope.launch {
+                            val repository = ProductRepositoryImpl()
+                            val result = repository.updateStock(
+                                supplierId = supplierId,
+                                productId = productId,
+                                packSize = packSize,
+                                stockAvailable = stockVal,
+                                stockUpdateBy = updateBy
+                            )
+                            isLoading = false
+                            result.onSuccess { msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                onStockUpdated()
+                                onDismiss()
+                            }.onFailure { err ->
+                                errorMessage = err.localizedMessage ?: "Failed to update stock"
+                                Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
+                            }
                         }
                     }
                 }
@@ -1761,6 +1809,7 @@ fun AdminDashboardScreenPreview() {
     val generateBillUseCase = GenerateBillUseCase(purchaseOrderRepository)
     val updateSupplierProfileUseCase = UpdateSupplierProfileUseCase(purchaseOrderRepository)
     val getSupplierTimelineUseCase = GetSupplierTimelineUseCase(productRepository)
+    val updateStockUseCase = com.example.domain.usecase.UpdateStockUseCase(productRepository)
 
     val mockViewModel = DashboardViewModel(
         getProductsUseCase = getProductsUseCase,
@@ -1771,7 +1820,8 @@ fun AdminDashboardScreenPreview() {
         uploadChallanUseCase = uploadChallanUseCase,
         generateBillUseCase = generateBillUseCase,
         updateSupplierProfileUseCase = updateSupplierProfileUseCase,
-        getSupplierTimelineUseCase = getSupplierTimelineUseCase
+        getSupplierTimelineUseCase = getSupplierTimelineUseCase,
+        updateStockUseCase = updateStockUseCase
     )
 
     MyApplicationTheme {

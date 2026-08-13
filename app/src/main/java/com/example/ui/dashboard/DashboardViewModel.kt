@@ -33,7 +33,8 @@ class DashboardViewModel(
     private val uploadChallanUseCase: UploadChallanUseCase,
     private val generateBillUseCase: GenerateBillUseCase,
     private val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase,
-    private val getSupplierTimelineUseCase: GetSupplierTimelineUseCase
+    private val getSupplierTimelineUseCase: GetSupplierTimelineUseCase,
+    private val updateStockUseCase: UpdateStockUseCase
 ) : ViewModel() {
 
     init {
@@ -130,6 +131,26 @@ class DashboardViewModel(
             onResult(result)
         }
     }
+
+    fun updateStock(
+        supplierId: Int,
+        productId: Int,
+        packSize: Int,
+        stockAvailable: Int,
+        stockUpdateBy: String,
+        onResult: (Result<String>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = updateStockUseCase(
+                supplierId = supplierId,
+                productId = productId,
+                packSize = packSize,
+                stockAvailable = stockAvailable,
+                stockUpdateBy = stockUpdateBy
+            )
+            onResult(result)
+        }
+    }
 }
 
 class DashboardViewModelFactory(
@@ -141,7 +162,8 @@ class DashboardViewModelFactory(
     private val uploadChallanUseCase: UploadChallanUseCase,
     private val generateBillUseCase: GenerateBillUseCase,
     private val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase,
-    private val getSupplierTimelineUseCase: GetSupplierTimelineUseCase
+    private val getSupplierTimelineUseCase: GetSupplierTimelineUseCase,
+    private val updateStockUseCase: UpdateStockUseCase
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(DashboardViewModel::class.java)) {
@@ -155,7 +177,8 @@ class DashboardViewModelFactory(
                 uploadChallanUseCase,
                 generateBillUseCase,
                 updateSupplierProfileUseCase,
-                getSupplierTimelineUseCase
+                getSupplierTimelineUseCase,
+                updateStockUseCase
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")

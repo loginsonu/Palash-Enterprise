@@ -38,7 +38,7 @@ class DashboardViewModel(
 ) : ViewModel() {
 
     init {
-        refreshProducts()
+        //refreshProducts()
     }
 
     fun refreshProducts(supplierId: Int? = null) {

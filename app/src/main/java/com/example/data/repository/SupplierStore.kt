@@ -154,7 +154,7 @@ object SupplierStore {
     )
     val purchaseOrders: StateFlow<List<PurchaseOrder>> = _purchaseOrders.asStateFlow()
 
-    private val _currentSupplierId = MutableStateFlow<Int>(2)
+    private val _currentSupplierId = MutableStateFlow<Int>(4)
     val currentSupplierId: StateFlow<Int> = _currentSupplierId.asStateFlow()
 
     fun setCurrentSupplierId(id: Int?) {

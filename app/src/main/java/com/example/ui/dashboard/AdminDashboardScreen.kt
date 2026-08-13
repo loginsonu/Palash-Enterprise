@@ -103,6 +103,10 @@ fun AdminDashboardScreen(
         }
     }
 
+    LaunchedEffect(Unit) {
+        viewModel.refreshProducts()
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {

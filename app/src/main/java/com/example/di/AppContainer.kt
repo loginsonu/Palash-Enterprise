@@ -17,6 +17,7 @@ interface AppContainer {
     val refreshProductsUseCase: RefreshProductsUseCase
     val addProductUseCase: AddProductUseCase
     val getPurchaseOrdersUseCase: GetPurchaseOrdersUseCase
+    val refreshPurchaseOrdersUseCase: RefreshPurchaseOrdersUseCase
     val getSupplierProfileUseCase: GetSupplierProfileUseCase
     val uploadChallanUseCase: UploadChallanUseCase
     val generateBillUseCase: GenerateBillUseCase
@@ -49,6 +50,9 @@ class AppContainerImpl : AppContainer {
     }
     override val getPurchaseOrdersUseCase: GetPurchaseOrdersUseCase by lazy {
         GetPurchaseOrdersUseCase(purchaseOrderRepository)
+    }
+    override val refreshPurchaseOrdersUseCase: RefreshPurchaseOrdersUseCase by lazy {
+        RefreshPurchaseOrdersUseCase(purchaseOrderRepository)
     }
     override val getSupplierProfileUseCase: GetSupplierProfileUseCase by lazy {
         GetSupplierProfileUseCase(purchaseOrderRepository)

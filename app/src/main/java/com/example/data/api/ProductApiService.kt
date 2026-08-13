@@ -1,5 +1,6 @@
 package com.example.data.api
 
+import com.example.data.api.model.SupplierOrderPaymentDto
 import com.example.data.api.model.SupplierProductDto
 import com.example.data.api.model.SupplierTimelineResponseDto
 import com.example.data.api.model.UpdateProfileRequestDto
@@ -39,5 +40,11 @@ interface ProductApiService {
         @Query("productId") productId: Int,
         @Query("packageId") packageId: Int
     ): Response<SupplierTimelineResponseDto>
+
+    @Headers("accept: */*")
+    @GET("api/SupplierOrderPayment/GetSupplierOrderPayment")
+    suspend fun getSupplierOrderPayment(
+        @Query("Supplier") supplierId: Int
+    ): Response<List<SupplierOrderPaymentDto>>
 }
 

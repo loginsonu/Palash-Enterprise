@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface PurchaseOrderRepository {
     fun getPurchaseOrders(): StateFlow<List<PurchaseOrder>>
+    suspend fun refreshPurchaseOrders(supplierId: Int? = null): Result<List<PurchaseOrder>>
     fun getSupplierProfile(): StateFlow<SupplierProfile>
     suspend fun uploadChallan(orderId: String, fileName: String, pmName: String, smName: String)
     suspend fun generateBill(orderId: String, invoiceNo: String)

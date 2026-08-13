@@ -29,6 +29,7 @@ class DashboardViewModel(
     private val refreshProductsUseCase: RefreshProductsUseCase,
     private val addProductUseCase: AddProductUseCase,
     private val getPurchaseOrdersUseCase: GetPurchaseOrdersUseCase,
+    private val refreshPurchaseOrdersUseCase: RefreshPurchaseOrdersUseCase,
     private val getSupplierProfileUseCase: GetSupplierProfileUseCase,
     private val uploadChallanUseCase: UploadChallanUseCase,
     private val generateBillUseCase: GenerateBillUseCase,
@@ -38,12 +39,18 @@ class DashboardViewModel(
 ) : ViewModel() {
 
     init {
-        //refreshProducts()
+      //  refreshProducts()
     }
 
     fun refreshProducts(supplierId: Int? = null) {
         viewModelScope.launch {
             refreshProductsUseCase(supplierId)
+        }
+    }
+
+    fun refreshPurchaseOrders(supplierId: Int? = null) {
+        viewModelScope.launch {
+            refreshPurchaseOrdersUseCase(supplierId)
         }
     }
 
@@ -158,6 +165,7 @@ class DashboardViewModelFactory(
     private val refreshProductsUseCase: RefreshProductsUseCase,
     private val addProductUseCase: AddProductUseCase,
     private val getPurchaseOrdersUseCase: GetPurchaseOrdersUseCase,
+    private val refreshPurchaseOrdersUseCase: RefreshPurchaseOrdersUseCase,
     private val getSupplierProfileUseCase: GetSupplierProfileUseCase,
     private val uploadChallanUseCase: UploadChallanUseCase,
     private val generateBillUseCase: GenerateBillUseCase,
@@ -173,6 +181,7 @@ class DashboardViewModelFactory(
                 refreshProductsUseCase,
                 addProductUseCase,
                 getPurchaseOrdersUseCase,
+                refreshPurchaseOrdersUseCase,
                 getSupplierProfileUseCase,
                 uploadChallanUseCase,
                 generateBillUseCase,

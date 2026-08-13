@@ -7,8 +7,9 @@ import kotlinx.coroutines.flow.asStateFlow
 data class DeliveryChallan(
     val id: String,
     val fileName: String,
-    val signedByPurchaseManager: String,
-    val signedByStoreManager: String,
+    val url: String? = null,
+    val signedByPurchaseManager: String = "",
+    val signedByStoreManager: String = "",
     val date: String
 )
 
@@ -51,110 +52,10 @@ data class SupplierProfile(
 )
 
 object SupplierStore {
-    private val _purchaseOrders = MutableStateFlow<List<PurchaseOrder>>(
-        listOf(
-            PurchaseOrder(
-                id = "PO-2026-881",
-                date = "12 Jun 2026",
-                items = "300 Bags Neem Cake Fertilizer, 50 Bottles Pest Control",
-                orderItems = listOf(
-                    PurchaseOrderItem("Neem Cake Fertilizer", 300, "Bags", 350.0),
-                    PurchaseOrderItem("Pest Control Spray Liquid", 50, "Bottles", 300.0)
-                ),
-                amount = 120000.0,
-                status = "Bill Generated",
-                challanFileName = "challan_neem_signed.pdf",
-                signedByPurchaseManager = "Vikrant Sharma",
-                signedByStoreManager = "Sanjay Gupta",
-                billGenerated = true,
-                invoiceNumber = "INV-2026-045",
-                paymentStatus = "Paid",
-                paymentTxnId = "TXN748194012",
-                paymentDate = "10 Jul 2026",
-                challans = listOf(
-                    DeliveryChallan(
-                        id = "CH-001",
-                        fileName = "challan_neem_batch1.pdf",
-                        signedByPurchaseManager = "Vikrant Sharma",
-                        signedByStoreManager = "Sanjay Gupta",
-                        date = "15 Jun 2026"
-                    ),
-                    DeliveryChallan(
-                        id = "CH-002",
-                        fileName = "challan_neem_batch2.pdf",
-                        signedByPurchaseManager = "Vikrant Sharma",
-                        signedByStoreManager = "Sanjay Gupta",
-                        date = "18 Jun 2026"
-                    )
-                )
-            ),
-            PurchaseOrder(
-                id = "PO-2026-882",
-                date = "28 Jun 2026",
-                items = "400 Bags Zinc Sulphate Monohydrate, 20 Bags Copper Sulphate",
-                orderItems = listOf(
-                    PurchaseOrderItem("Zinc Sulphate Monohydrate", 400, "Bags", 450.0),
-                    PurchaseOrderItem("Copper Sulphate Crystals", 20, "Bags", 750.0)
-                ),
-                amount = 195000.0,
-                status = "Final Submitted",
-                paymentStatus = "Awaiting Bill",
-                challans = listOf(
-                    DeliveryChallan(
-                        id = "CH-101",
-                        fileName = "challan_zinc_sulphate.pdf",
-                        signedByPurchaseManager = "Vikrant Sharma",
-                        signedByStoreManager = "Sanjay Gupta",
-                        date = "30 Jun 2026"
-                    ),
-                    DeliveryChallan(
-                        id = "CH-102",
-                        fileName = "challan_copper_sulphate.pdf",
-                        signedByPurchaseManager = "Vikrant Sharma",
-                        signedByStoreManager = "Sanjay Gupta",
-                        date = "02 Jul 2026"
-                    )
-                )
-            ),
-            PurchaseOrder(
-                id = "PO-2026-883",
-                date = "05 Jul 2026",
-                items = "150 Bags Organic Vermicompost, 100 Bags Urea",
-                orderItems = listOf(
-                    PurchaseOrderItem("Organic Vermicompost", 150, "Bags", 300.0),
-                    PurchaseOrderItem("Urea (Neem Coated)", 100, "Bags", 200.0)
-                ),
-                amount = 65000.0,
-                status = "In Process",
-                paymentStatus = "In Process",
-                challans = listOf(
-                    DeliveryChallan(
-                        id = "CH-201",
-                        fileName = "vermicompost_receipt.pdf",
-                        signedByPurchaseManager = "Vikrant Sharma",
-                        signedByStoreManager = "Sanjay Gupta",
-                        date = "08 Jul 2026"
-                    )
-                )
-            ),
-            PurchaseOrder(
-                id = "PO-2026-884",
-                date = "18 Jul 2026",
-                items = "250 Bags Diammonium Phosphate (DAP), 50 Bags Potash",
-                orderItems = listOf(
-                    PurchaseOrderItem("Diammonium Phosphate (DAP)", 250, "Bags", 1100.0),
-                    PurchaseOrderItem("Muriate of Potash (MOP)", 50, "Bags", 700.0)
-                ),
-                amount = 310000.0,
-                status = "Pending",
-                paymentStatus = "N/A",
-                challans = emptyList()
-            )
-        )
-    )
+    private val _purchaseOrders = MutableStateFlow<List<PurchaseOrder>>(emptyList())
     val purchaseOrders: StateFlow<List<PurchaseOrder>> = _purchaseOrders.asStateFlow()
 
-    private val _currentSupplierId = MutableStateFlow<Int>(4)
+    private val _currentSupplierId = MutableStateFlow<Int>(2)
     val currentSupplierId: StateFlow<Int> = _currentSupplierId.asStateFlow()
 
     fun setCurrentSupplierId(id: Int?) {

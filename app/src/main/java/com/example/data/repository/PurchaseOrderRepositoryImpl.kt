@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import com.example.data.api.ProductApiService
 import com.example.data.api.RetrofitClient
+import com.example.data.api.model.SupplierOrderPaymentDto
 import com.example.data.api.model.UpdateProfileRequestDto
 import com.example.data.api.model.UpdateProfileResponseDto
 import com.example.domain.model.PurchaseOrder as DomainPurchaseOrder
@@ -9,8 +10,10 @@ import com.example.domain.model.SupplierProfile as DomainSupplierProfile
 import com.example.domain.repository.PurchaseOrderRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
@@ -19,9 +22,8 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
     private val scope = CoroutineScope(Dispatchers.Default)
     private val apiService: ProductApiService = RetrofitClient.productApiService
 
-    private val poFlow = SupplierStore.purchaseOrders.map { list ->
-        list.map { it.toDomain() }
-    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    private val _purchaseOrders = MutableStateFlow<List<DomainPurchaseOrder>>(emptyList())
+    private val poFlow: StateFlow<List<DomainPurchaseOrder>> = _purchaseOrders.asStateFlow()
 
     private val profileFlow = SupplierStore.profile.map {
         it.toDomain()
@@ -33,6 +35,24 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
 
     override fun getPurchaseOrders(): StateFlow<List<DomainPurchaseOrder>> {
         return poFlow
+    }
+
+    override suspend fun refreshPurchaseOrders(supplierId: Int?): Result<List<DomainPurchaseOrder>> = withContext(Dispatchers.IO) {
+        val targetId = supplierId ?: SupplierStore.currentSupplierId.value
+        try {
+            val response = apiService.getSupplierOrderPayment(targetId)
+            if (response.isSuccessful && response.body() != null) {
+                val dtoList = response.body()!!
+                val mapped = dtoList.mapIndexed { index, dto -> dto.toDomain(index) }
+                _purchaseOrders.value = mapped
+                Result.success(mapped)
+            } else {
+                val errorMsg = "Failed to fetch purchase orders (Code ${response.code()})"
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(e.localizedMessage ?: "Network error fetching purchase orders"))
+        }
     }
 
     override fun getSupplierProfile(): StateFlow<DomainSupplierProfile> {
@@ -87,6 +107,60 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
         } catch (e: Exception) {
             Result.failure(Exception(e.localizedMessage ?: "Network error updating profile"))
         }
+    }
+
+    private fun SupplierOrderPaymentDto.toDomain(index: Int): DomainPurchaseOrder {
+        val orderId = orderNo?.takeIf { it.isNotBlank() } ?: "PO-${index + 1}"
+        val itemsSummary = orderItems?.joinToString(", ") { "${it.orderquantity ?: 0} x ${it.productname ?: ""}" } ?: ""
+        val mappedOrderItems = orderItems?.map { item ->
+            com.example.domain.model.PurchaseOrderItem(
+                name = item.productname ?: "",
+                quantity = item.orderquantity ?: 0,
+                unit = item.unit ?: "",
+                pricePerUnit = item.pricePerUnit
+            )
+        } ?: emptyList()
+
+        val mappedChallans = challans?.mapIndexed { chIndex, ch ->
+            val chId = ch.challanNo?.takeIf { it.isNotBlank() } ?: "CH-${chIndex + 1}"
+            val rawFileName = ch.fileName?.takeIf { it.isNotBlank() }
+            val urlVal = ch.url?.takeIf { it.isNotBlank() }
+            val inferredName = when {
+                !rawFileName.isNullOrBlank() -> rawFileName
+                !urlVal.isNullOrBlank() -> {
+                    val cleanUrl = urlVal.trimEnd('/')
+                    val lastSeg = cleanUrl.substringAfterLast('/')
+                    if (lastSeg.isNotBlank() && lastSeg.contains(".")) lastSeg else "Challan_${chIndex + 1}"
+                }
+                else -> "Challan_${chIndex + 1}"
+            }
+
+            com.example.domain.model.DeliveryChallan(
+                id = chId,
+                fileName = inferredName,
+                url = urlVal,
+                signedByPurchaseManager = "",
+                signedByStoreManager = "",
+                date = ch.date ?: ""
+            )
+        } ?: emptyList()
+
+        val currentStatus = status?.takeIf { it.isNotBlank() } ?: "Pending"
+        val invNo = invoiceNumber?.takeIf { it.isNotBlank() }
+        val isBillGen = !invNo.isNullOrBlank() || currentStatus.equals("Bill Generated", ignoreCase = true)
+
+        return DomainPurchaseOrder(
+            id = orderId,
+            date = paymentDate?.takeIf { it.isNotBlank() } ?: "",
+            items = itemsSummary,
+            orderItems = mappedOrderItems,
+            amount = amount ?: 0.0,
+            status = currentStatus,
+            invoiceNumber = invNo,
+            paymentDate = paymentDate?.takeIf { it.isNotBlank() },
+            billGenerated = isBillGen,
+            challans = mappedChallans
+        )
     }
 
     private fun PurchaseOrder.toDomain(): DomainPurchaseOrder {

@@ -1,5 +1,7 @@
 package com.example.ui.dashboard
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
@@ -105,6 +107,7 @@ fun AdminDashboardScreen(
 
     LaunchedEffect(Unit) {
         viewModel.refreshProducts()
+        viewModel.refreshPurchaseOrders()
     }
 
     Scaffold(
@@ -1441,6 +1444,7 @@ fun PurchaseOrderItemCard(
     order: PurchaseOrder,
     onGenerateBillClicked: () -> Unit
 ) {
+    val context = LocalContext.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1565,10 +1569,10 @@ fun PurchaseOrderItemCard(
                         Color(0xFF2E7D32) to "Bill Generated"
                     order.status.equals("Final Submitted", ignoreCase = true) ->
                         Color(0xFF1565C0) to "Final Submitted"
-                    order.status.equals("In Process", ignoreCase = true) ->
-                        Color(0xFFEF6C00) to "In Process"
+                    order.status.equals("In Process", ignoreCase = true) || order.status.equals("In Progress", ignoreCase = true) ->
+                        Color(0xFFEF6C00) to order.status
                     else ->
-                        Color(0xFF757575) to "Pending"
+                        Color(0xFF757575) to order.status
                 }
 
                 Surface(
@@ -1626,7 +1630,8 @@ fun PurchaseOrderItemCard(
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(
                                             imageVector = if (challan.fileName.lowercase().endsWith(".pdf")) Icons.Default.PictureAsPdf else Icons.Default.Image,
@@ -1635,47 +1640,110 @@ fun PurchaseOrderItemCard(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
-                                            text = "Challan #${index + 1} (${challan.id})",
+                                            text = if (challan.id.isNotBlank()) "Challan (${challan.id})" else "Challan #${index + 1}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    if (challan.date.isNotBlank()) {
+                                        Text(
+                                            text = challan.date,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (challan.fileName.isNotBlank()) {
                                     Text(
-                                        text = challan.date,
+                                        text = challan.fileName,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 22.dp)
                                     )
                                 }
-                                Text(
-                                    text = challan.fileName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(start = 22.dp)
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(start = 22.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "PM Sign: ${challan.signedByPurchaseManager}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color(0xFF1B5E20)
-                                    )
-                                    Text(
-                                        text = "•",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = "SM Sign: ${challan.signedByStoreManager}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color(0xFF1B5E20)
-                                    )
+
+                                if (!challan.url.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 22.dp),
+                                        horizontalArrangement = Arrangement.Start,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                val rawUrl = challan.url
+                                                try {
+                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl)).apply {
+                                                        setPackage("com.android.chrome")
+                                                    }
+                                                    context.startActivity(intent)
+                                                } catch (e: Exception) {
+                                                    try {
+                                                        val fallbackIntent = Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))
+                                                        context.startActivity(fallbackIntent)
+                                                    } catch (ex: Exception) {
+                                                        Toast.makeText(context, "Cannot open link", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                            modifier = Modifier
+                                                .height(32.dp)
+                                                .testTag("view_challan_button_${index}"),
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.OpenInNew,
+                                                contentDescription = "View Challan",
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "View",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (challan.signedByPurchaseManager.isNotBlank() || challan.signedByStoreManager.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(start = 22.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (challan.signedByPurchaseManager.isNotBlank()) {
+                                            Text(
+                                                text = "PM Sign: ${challan.signedByPurchaseManager}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Color(0xFF1B5E20)
+                                            )
+                                        }
+                                        if (challan.signedByPurchaseManager.isNotBlank() && challan.signedByStoreManager.isNotBlank()) {
+                                            Text(
+                                                text = "•",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (challan.signedByStoreManager.isNotBlank()) {
+                                            Text(
+                                                text = "SM Sign: ${challan.signedByStoreManager}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Color(0xFF1B5E20)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1808,6 +1876,7 @@ fun AdminDashboardScreenPreview() {
     val refreshProductsUseCase = RefreshProductsUseCase(productRepository)
     val addProductUseCase = AddProductUseCase(productRepository)
     val getPurchaseOrdersUseCase = GetPurchaseOrdersUseCase(purchaseOrderRepository)
+    val refreshPurchaseOrdersUseCase = com.example.domain.usecase.RefreshPurchaseOrdersUseCase(purchaseOrderRepository)
     val getSupplierProfileUseCase = GetSupplierProfileUseCase(purchaseOrderRepository)
     val uploadChallanUseCase = UploadChallanUseCase(purchaseOrderRepository)
     val generateBillUseCase = GenerateBillUseCase(purchaseOrderRepository)
@@ -1820,6 +1889,7 @@ fun AdminDashboardScreenPreview() {
         refreshProductsUseCase = refreshProductsUseCase,
         addProductUseCase = addProductUseCase,
         getPurchaseOrdersUseCase = getPurchaseOrdersUseCase,
+        refreshPurchaseOrdersUseCase = refreshPurchaseOrdersUseCase,
         getSupplierProfileUseCase = getSupplierProfileUseCase,
         uploadChallanUseCase = uploadChallanUseCase,
         generateBillUseCase = generateBillUseCase,

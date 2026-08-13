@@ -3,8 +3,9 @@ package com.example.domain.model
 data class DeliveryChallan(
     val id: String,
     val fileName: String,
-    val signedByPurchaseManager: String,
-    val signedByStoreManager: String,
+    val url: String? = null,
+    val signedByPurchaseManager: String = "",
+    val signedByStoreManager: String = "",
     val date: String
 )
 

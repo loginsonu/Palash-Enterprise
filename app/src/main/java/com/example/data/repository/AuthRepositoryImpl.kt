@@ -98,6 +98,6 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun getDemoCredentials(role: UserRole): Pair<String, String> {
-        return Pair("9031788999", "9031788999")
+        return Pair("8083115371", "9031788999")
     }
 }

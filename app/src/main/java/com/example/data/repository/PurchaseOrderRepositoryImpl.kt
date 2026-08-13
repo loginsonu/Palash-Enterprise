@@ -145,8 +145,8 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
             )
         } ?: emptyList()
 
-        val currentStatus = status?.takeIf { it.isNotBlank() } ?: "Pending"
-        val invNo = invoiceNumber?.takeIf { it.isNotBlank() }
+        val currentStatus = status?.takeIf { it.isNotBlank() }?.trim() ?: "Pending"
+        val invNo = invoiceNumber?.takeIf { it.isNotBlank() }?.trim()
         val isBillGen = !invNo.isNullOrBlank() || currentStatus.equals("Bill Generated", ignoreCase = true)
 
         return DomainPurchaseOrder(

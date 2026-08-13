@@ -438,7 +438,22 @@ fun AdminDashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val poStatusOptions = listOf("All", "Pending", "In Process", "Final Submitted", "Bill Generated")
+                            val poStatusOptions = remember(purchaseOrders) {
+                                val standardStatuses = listOf("Pending", "In Process", "Final Submitted", "Bill Generated")
+                                val apiStatuses = purchaseOrders.map { po ->
+                                    val raw = po.status.trim()
+                                    when {
+                                        raw.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> "Bill Generated"
+                                        raw.equals("Final Submitted", ignoreCase = true) -> "Final Submitted"
+                                        raw.equals("In Process", ignoreCase = true) || raw.equals("In Progress", ignoreCase = true) -> "In Process"
+                                        raw.equals("Pending", ignoreCase = true) -> "Pending"
+                                        else -> raw
+                                    }
+                                }.filter { it.isNotBlank() }.distinct()
+
+                                val combined = (standardStatuses + apiStatuses).distinct()
+                                listOf("All") + combined
+                            }
                             var showPOStatusMenu by remember { mutableStateOf(false) }
 
                             Box {
@@ -520,19 +535,23 @@ fun AdminDashboardScreen(
                                             (po.invoiceNumber?.contains(poSearchQuery, ignoreCase = true) == true) ||
                                             po.challans.any { ch -> ch.fileName.contains(poSearchQuery, ignoreCase = true) }
 
+                                    val rawStatus = po.status.trim()
                                     val normalizedStatus = when {
-                                        po.status.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> "Bill Generated"
-                                        po.status.equals("Final Submitted", ignoreCase = true) -> "Final Submitted"
-                                        po.status.equals("In Process", ignoreCase = true) -> "In Process"
-                                        else -> "Pending"
+                                        rawStatus.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> "Bill Generated"
+                                        rawStatus.equals("Final Submitted", ignoreCase = true) -> "Final Submitted"
+                                        rawStatus.equals("In Process", ignoreCase = true) || rawStatus.equals("In Progress", ignoreCase = true) -> "In Process"
+                                        rawStatus.equals("Pending", ignoreCase = true) -> "Pending"
+                                        else -> rawStatus
                                     }
 
-                                    val matchesStatus = selectedPOStatusFilter == "All" || normalizedStatus.equals(selectedPOStatusFilter, ignoreCase = true)
+                                    val matchesStatus = selectedPOStatusFilter == "All" ||
+                                            normalizedStatus.equals(selectedPOStatusFilter, ignoreCase = true) ||
+                                            rawStatus.equals(selectedPOStatusFilter, ignoreCase = true)
 
                                     matchesSearch && matchesStatus
                                 }
                                 .sortedBy { po ->
-                                    val statusStr = po.status
+                                    val statusStr = po.status.trim()
                                     when {
                                         statusStr.equals("Pending", ignoreCase = true) || statusStr.contains("Pending", ignoreCase = true) -> 0
                                         statusStr.equals("In Process", ignoreCase = true) || statusStr.contains("Process", ignoreCase = true) -> 1
@@ -1445,6 +1464,225 @@ fun PurchaseOrderItemCard(
     onGenerateBillClicked: () -> Unit
 ) {
     val context = LocalContext.current
+    var showInvoiceDialog by remember { mutableStateOf(false) }
+
+    if (showInvoiceDialog) {
+        AlertDialog(
+            onDismissRequest = { showInvoiceDialog = false },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Receipt,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Invoice Details",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Header Card with Meta Info
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Invoice No:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = order.invoiceNumber.takeIf { !it.isNullOrBlank() } ?: order.id,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Order No:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = order.id,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            // Row(
+                            //     modifier = Modifier.fillMaxWidth(),
+                            //     horizontalArrangement = Arrangement.SpaceBetween
+                            // ) {
+                            //     Text(
+                            //         text = "Order Date:",
+                            //         style = MaterialTheme.typography.labelMedium,
+                            //         color = MaterialTheme.colorScheme.onSurfaceVariant
+                            //     )
+                            //     Text(
+                            //         text = order.date,
+                            //         style = MaterialTheme.typography.labelMedium
+                            //     )
+                            // }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Payment Date:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = order.paymentDate ?: "Processing",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Status:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = order.status,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF2E7D32)
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "Item Details",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    // Items list
+                    if (order.orderItems.isNotEmpty()) {
+                        order.orderItems.forEach { item ->
+                            val itemTotal = item.pricePerUnit?.let { it * item.quantity }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = item.name,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "Qty: ${item.quantity} / ${item.unit}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (item.pricePerUnit != null) {
+                                            Text(
+                                                text = "Rate: ₹${item.pricePerUnit}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    if (itemTotal != null) {
+                                        HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "Subtotal:",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                            Text(
+                                                text = "₹${"%.2f".format(itemTotal)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = order.items,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    // Total Amount
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Total Amount:",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "₹${"%.2f".format(order.amount)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showInvoiceDialog = false },
+                    modifier = Modifier.testTag("close_invoice_dialog_button")
+                ) {
+                    Text("Close")
+                }
+            }
+        )
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1468,11 +1706,11 @@ fun PurchaseOrderItemCard(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
-                Text(
-                    text = order.date,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // Text(
+                //     text = order.date,
+                //     style = MaterialTheme.typography.bodySmall,
+                //     color = MaterialTheme.colorScheme.onSurfaceVariant
+                // )
             }
 
             // Itemized Breakdown supporting multiple items per purchase order
@@ -1517,7 +1755,7 @@ fun PurchaseOrderItemCard(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "Quantity: ${item.quantity} ${item.unit}",
+                                        text = "Quantity: ${item.quantity} / ${item.unit}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1565,14 +1803,16 @@ fun PurchaseOrderItemCard(
                 
                 // Status mapping: Pending, In Process, Final Submitted, Bill Generated
                 val (statusColor, displayStatus) = when {
-                    order.status.equals("Bill Generated", ignoreCase = true) || order.billGenerated ->
+                    order.status.trim().equals("Bill Generated", ignoreCase = true) || order.billGenerated ->
                         Color(0xFF2E7D32) to "Bill Generated"
-                    order.status.equals("Final Submitted", ignoreCase = true) ->
+                    order.status.trim().equals("Final Submitted", ignoreCase = true) ->
                         Color(0xFF1565C0) to "Final Submitted"
-                    order.status.equals("In Process", ignoreCase = true) || order.status.equals("In Progress", ignoreCase = true) ->
-                        Color(0xFFEF6C00) to order.status
+                    order.status.trim().equals("In Process", ignoreCase = true) || order.status.trim().equals("In Progress", ignoreCase = true) ->
+                        Color(0xFFEF6C00) to "In Process"
+                    order.status.trim().equals("Pending", ignoreCase = true) ->
+                        Color(0xFFD32F2F) to "Pending"
                     else ->
-                        Color(0xFF757575) to order.status
+                        Color(0xFF757575) to order.status.trim()
                 }
 
                 Surface(
@@ -1761,25 +2001,49 @@ fun PurchaseOrderItemCard(
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
                             .padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Default.DoneAll,
-                            contentDescription = "Done",
-                            tint = Color(0xFF2E7D32),
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Column {
-                            Text(
-                                text = "Invoice Filed: ${order.invoiceNumber ?: "N/A"}",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Default.DoneAll,
+                                contentDescription = "Done",
+                                tint = Color(0xFF2E7D32),
+                                modifier = Modifier.size(20.dp)
                             )
+                            Column {
+                                Text(
+                                    text = "Invoice Filed: ${order.invoiceNumber ?: "N/A"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Payment Date: ${order.paymentDate ?: "Processing"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = { showInvoiceDialog = true },
+                            modifier = Modifier.testTag("view_invoice_button_${order.id}"),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Receipt,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Payment Status: ${order.paymentStatus} (${order.paymentDate ?: "Processing"})",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "View Invoice",
+                                style = MaterialTheme.typography.labelSmall
                             )
                         }
                     }
@@ -1795,24 +2059,24 @@ fun PurchaseOrderItemCard(
                         Text("Generate Bill")
                     }
                 }
-                order.status.equals("In Process", ignoreCase = true) -> {
-                    Text(
-                        text = "⌛ Challans received from API. Awaiting final submission.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    )
-                }
-                else -> {
-                    Text(
-                        text = "⌛ Order pending. Delivery challans will arrive via API.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    )
-                }
+                // order.status.equals("In Process", ignoreCase = true) -> {
+                //     Text(
+                //         text = "⌛ Challans received from API. Awaiting final submission.",
+                //         style = MaterialTheme.typography.bodySmall,
+                //         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                //         textAlign = TextAlign.Center,
+                //         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                //     )
+                // }
+                // else -> {
+                //     Text(
+                //         text = "⌛ Order pending. Delivery challans will arrive via API.",
+                //         style = MaterialTheme.typography.bodySmall,
+                //         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                //         textAlign = TextAlign.Center,
+                //         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                //     )
+                // }
             }
         }
     }

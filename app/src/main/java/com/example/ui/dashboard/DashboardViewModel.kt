@@ -9,9 +9,11 @@ import com.example.domain.model.SupplierProfile
 import com.example.domain.model.TimelineItem
 import com.example.domain.usecase.*
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
@@ -76,6 +78,9 @@ class DashboardViewModel(
     private val _successFlow = MutableSharedFlow<String>()
     val successFlow: SharedFlow<String> = _successFlow.asSharedFlow()
 
+    private val _generatingBillOrderId = MutableStateFlow<String?>(null)
+    val generatingBillOrderId: StateFlow<String?> = _generatingBillOrderId.asStateFlow()
+
     fun addProduct(name: String, category: String, priceStr: String, stockStr: String, supplierName: String) {
         viewModelScope.launch {
             val price = priceStr.toDoubleOrNull() ?: 0.0
@@ -107,13 +112,23 @@ class DashboardViewModel(
         }
     }
 
-    fun generateBill(orderId: String, invoiceNo: String) {
+    fun generateBill(orderId: String, invoiceNo: String? = null, onResult: ((Result<String>) -> Unit)? = null) {
         viewModelScope.launch {
-            generateBillUseCase(orderId, invoiceNo).onSuccess {
-                _successFlow.emit("Invoice submitted successfully! Awaiting payment processing.")
-            }.onFailure {
-                _errorFlow.emit(it.message ?: "Failed to submit invoice")
+            _generatingBillOrderId.value = orderId
+            val finalInvoiceNo = if (invoiceNo.isNullOrBlank()) {
+                "INV${System.currentTimeMillis()}"
+            } else {
+                invoiceNo.trim()
             }
+            val result = generateBillUseCase(orderId, finalInvoiceNo)
+            result.onSuccess { msg ->
+                refreshPurchaseOrdersUseCase()
+                _successFlow.emit(if (msg.isNotBlank()) msg else "Invoice number updated successfully.")
+            }.onFailure { err ->
+                _errorFlow.emit(err.message ?: "Failed to update invoice number")
+            }
+            _generatingBillOrderId.value = null
+            onResult?.invoke(result)
         }
     }
 

@@ -3,6 +3,8 @@ package com.example.data.api
 import com.example.data.api.model.SupplierOrderPaymentDto
 import com.example.data.api.model.SupplierProductDto
 import com.example.data.api.model.SupplierTimelineResponseDto
+import com.example.data.api.model.UpdateInvoiceRequestDto
+import com.example.data.api.model.UpdateInvoiceResponseDto
 import com.example.data.api.model.UpdateProfileRequestDto
 import com.example.data.api.model.UpdateProfileResponseDto
 import com.example.data.api.model.UpdateStockRequestDto
@@ -46,5 +48,11 @@ interface ProductApiService {
     suspend fun getSupplierOrderPayment(
         @Query("Supplier") supplierId: Int
     ): Response<List<SupplierOrderPaymentDto>>
+
+    @Headers("accept: */*", "Content-Type: application/json")
+    @POST("api/SupplierProductStatus/UpdateInvoice")
+    suspend fun updateInvoice(
+        @Body request: UpdateInvoiceRequestDto
+    ): Response<UpdateInvoiceResponseDto>
 }
 

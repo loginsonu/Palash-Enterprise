@@ -3,6 +3,8 @@ package com.example.data.repository
 import com.example.data.api.ProductApiService
 import com.example.data.api.RetrofitClient
 import com.example.data.api.model.SupplierOrderPaymentDto
+import com.example.data.api.model.UpdateInvoiceRequestDto
+import com.example.data.api.model.UpdateInvoiceResponseDto
 import com.example.data.api.model.UpdateProfileRequestDto
 import com.example.data.api.model.UpdateProfileResponseDto
 import com.example.domain.model.PurchaseOrder as DomainPurchaseOrder
@@ -68,8 +70,37 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
         SupplierStore.uploadChallan(orderId, fileName, pmName, smName)
     }
 
-    override suspend fun generateBill(orderId: String, invoiceNo: String) {
-        SupplierStore.generateBill(orderId, invoiceNo)
+    override suspend fun generateBill(orderId: String, invoiceNo: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val req = UpdateInvoiceRequestDto(
+                orderNo = orderId.trim(),
+                invoiceNO = invoiceNo.trim()
+            )
+            val response = apiService.updateInvoice(req)
+            val body = response.body()
+            if (response.isSuccessful && body != null) {
+                if (body.success == true) {
+                    SupplierStore.generateBill(orderId, invoiceNo)
+                    refreshPurchaseOrders()
+                    Result.success(body.message ?: "Invoice number updated successfully.")
+                } else {
+                    Result.failure(Exception(body.message ?: "Failed to update invoice number."))
+                }
+            } else {
+                val errorMsg = try {
+                    val errStr = response.errorBody()?.string()
+                    if (!errStr.isNullOrBlank() && errStr.contains("message")) {
+                        val adapter = RetrofitClient.moshi.adapter(UpdateInvoiceResponseDto::class.java)
+                        adapter.fromJson(errStr)?.message
+                    } else null
+                } catch (e: Exception) {
+                    null
+                } ?: "Error ${response.code()}: ${response.message()}"
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(e.localizedMessage ?: "Network error submitting invoice"))
+        }
     }
 
     override suspend fun updateProfile(updated: DomainSupplierProfile): Result<Unit> = withContext(Dispatchers.IO) {

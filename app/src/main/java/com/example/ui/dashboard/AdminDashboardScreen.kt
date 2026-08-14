@@ -83,6 +83,7 @@ fun AdminDashboardScreen(
     var selectedPackageSizeFilter by remember { mutableStateOf("All") }
     var poSearchQuery by remember { mutableStateOf("") }
     var selectedPOStatusFilter by remember { mutableStateOf("All") }
+    val generatingBillOrderId by viewModel.generatingBillOrderId.collectAsState()
     
     // Modals controllers
     var showProfileDialog by remember { mutableStateOf(false) }
@@ -575,10 +576,10 @@ fun AdminDashboardScreen(
                                 items(filteredAndSortedPOs) { order ->
                                     PurchaseOrderItemCard(
                                         order = order,
+                                        isGeneratingBill = generatingBillOrderId == order.id,
                                         onGenerateBillClicked = {
-                                            selectedPOForAction = order
-                                            invoiceNumber = "INV-2026-${(100..999).random()}"
-                                            activePOActionType = "generate_bill"
+                                            val uniqueInvoiceNo = "INV${System.currentTimeMillis()}_${order.id}"
+                                            viewModel.generateBill(order.id, uniqueInvoiceNo)
                                         }
                                     )
                                 }
@@ -1461,6 +1462,7 @@ fun TimelineItemRow(
 @Composable
 fun PurchaseOrderItemCard(
     order: PurchaseOrder,
+    isGeneratingBill: Boolean = false,
     onGenerateBillClicked: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2051,12 +2053,23 @@ fun PurchaseOrderItemCard(
                 order.status.equals("Final Submitted", ignoreCase = true) -> {
                     Button(
                         onClick = onGenerateBillClicked,
+                        enabled = !isGeneratingBill,
                         modifier = Modifier.fillMaxWidth().testTag("generate_bill_action"),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Generate Bill")
+                        if (isGeneratingBill) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Generating Bill...")
+                        } else {
+                            Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Generate Bill")
+                        }
                     }
                 }
                 // order.status.equals("In Process", ignoreCase = true) -> {

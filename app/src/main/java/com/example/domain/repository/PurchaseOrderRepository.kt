@@ -9,6 +9,8 @@ interface PurchaseOrderRepository {
     suspend fun refreshPurchaseOrders(supplierId: Int? = null): Result<List<PurchaseOrder>>
     fun getSupplierProfile(): StateFlow<SupplierProfile>
     suspend fun uploadChallan(orderId: String, fileName: String, pmName: String, smName: String)
-    suspend fun generateBill(orderId: String, invoiceNo: String): Result<String>
+    suspend fun acceptOrder(orderId: String, supplierId: Int? = null): Result<String>
+    suspend fun dispatchOrder(orderId: String, supplierId: Int? = null): Result<String>
+    suspend fun generateBill(orderId: String, invoiceNo: String, supplierId: Int? = null): Result<String>
     suspend fun updateProfile(updated: SupplierProfile): Result<Unit>
 }

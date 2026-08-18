@@ -38,6 +38,8 @@ class MainActivity : ComponentActivity() {
             refreshPurchaseOrdersUseCase = appContainer.refreshPurchaseOrdersUseCase,
             getSupplierProfileUseCase = appContainer.getSupplierProfileUseCase,
             uploadChallanUseCase = appContainer.uploadChallanUseCase,
+            acceptOrderUseCase = appContainer.acceptOrderUseCase,
+            dispatchOrderUseCase = appContainer.dispatchOrderUseCase,
             generateBillUseCase = appContainer.generateBillUseCase,
             updateSupplierProfileUseCase = appContainer.updateSupplierProfileUseCase,
             getSupplierTimelineUseCase = appContainer.getSupplierTimelineUseCase,

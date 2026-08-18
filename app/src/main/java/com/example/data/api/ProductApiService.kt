@@ -9,6 +9,8 @@ import com.example.data.api.model.UpdateProfileRequestDto
 import com.example.data.api.model.UpdateProfileResponseDto
 import com.example.data.api.model.UpdateStockRequestDto
 import com.example.data.api.model.UpdateStockResponseDto
+import com.example.data.api.model.UpdateSupplierOrderRequestDto
+import com.example.data.api.model.UpdateSupplierOrderResponseDto
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -54,5 +56,11 @@ interface ProductApiService {
     suspend fun updateInvoice(
         @Body request: UpdateInvoiceRequestDto
     ): Response<UpdateInvoiceResponseDto>
+
+    @Headers("accept: */*", "Content-Type: application/json")
+    @POST("api/SupplierProductStatus/UpdateSupplierOrder")
+    suspend fun updateSupplierOrder(
+        @Body request: UpdateSupplierOrderRequestDto
+    ): Response<UpdateSupplierOrderResponseDto>
 }
 

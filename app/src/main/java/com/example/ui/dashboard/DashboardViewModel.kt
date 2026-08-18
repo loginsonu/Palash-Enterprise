@@ -34,6 +34,8 @@ class DashboardViewModel(
     private val refreshPurchaseOrdersUseCase: RefreshPurchaseOrdersUseCase,
     private val getSupplierProfileUseCase: GetSupplierProfileUseCase,
     private val uploadChallanUseCase: UploadChallanUseCase,
+    private val acceptOrderUseCase: AcceptOrderUseCase,
+    private val dispatchOrderUseCase: DispatchOrderUseCase,
     private val generateBillUseCase: GenerateBillUseCase,
     private val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase,
     private val getSupplierTimelineUseCase: GetSupplierTimelineUseCase,
@@ -78,37 +80,42 @@ class DashboardViewModel(
     private val _successFlow = MutableSharedFlow<String>()
     val successFlow: SharedFlow<String> = _successFlow.asSharedFlow()
 
+    private val _acceptingOrderId = MutableStateFlow<String?>(null)
+    val acceptingOrderId: StateFlow<String?> = _acceptingOrderId.asStateFlow()
+
+    private val _dispatchingOrderId = MutableStateFlow<String?>(null)
+    val dispatchingOrderId: StateFlow<String?> = _dispatchingOrderId.asStateFlow()
+
     private val _generatingBillOrderId = MutableStateFlow<String?>(null)
     val generatingBillOrderId: StateFlow<String?> = _generatingBillOrderId.asStateFlow()
 
-    fun addProduct(name: String, category: String, priceStr: String, stockStr: String, supplierName: String) {
+    fun acceptOrder(orderId: String, onResult: ((Result<String>) -> Unit)? = null) {
         viewModelScope.launch {
-            val price = priceStr.toDoubleOrNull() ?: 0.0
-            val stock = stockStr.toIntOrNull() ?: 0
-            val newProduct = Product(
-                id = "PROD-${System.currentTimeMillis() % 10000}",
-                name = name,
-                category = category,
-                price = price,
-                stock = stock,
-                supplierName = supplierName,
-                isApproved = false
-            )
-            addProductUseCase(newProduct).onSuccess {
-                _successFlow.emit("Product submitted successfully for approval!")
-            }.onFailure {
-                _errorFlow.emit(it.message ?: "Failed to submit product")
+            _acceptingOrderId.value = orderId
+            val result = acceptOrderUseCase(orderId)
+            result.onSuccess { msg ->
+                refreshPurchaseOrdersUseCase()
+                _successFlow.emit(if (msg.isNotBlank()) msg else "Order accepted successfully.")
+            }.onFailure { err ->
+                _errorFlow.emit(err.message ?: "Failed to accept order")
             }
+            _acceptingOrderId.value = null
+            onResult?.invoke(result)
         }
     }
 
-    fun uploadChallan(orderId: String, fileName: String, pmName: String, smName: String) {
+    fun dispatchOrder(orderId: String, onResult: ((Result<String>) -> Unit)? = null) {
         viewModelScope.launch {
-            uploadChallanUseCase(orderId, fileName, pmName, smName).onSuccess {
-                _successFlow.emit("Delivery Challan uploaded successfully!")
-            }.onFailure {
-                _errorFlow.emit(it.message ?: "Failed to upload challan")
+            _dispatchingOrderId.value = orderId
+            val result = dispatchOrderUseCase(orderId)
+            result.onSuccess { msg ->
+                refreshPurchaseOrdersUseCase()
+                _successFlow.emit(if (msg.isNotBlank()) msg else "Order dispatched successfully.")
+            }.onFailure { err ->
+                _errorFlow.emit(err.message ?: "Failed to dispatch order")
             }
+            _dispatchingOrderId.value = null
+            onResult?.invoke(result)
         }
     }
 
@@ -123,9 +130,9 @@ class DashboardViewModel(
             val result = generateBillUseCase(orderId, finalInvoiceNo)
             result.onSuccess { msg ->
                 refreshPurchaseOrdersUseCase()
-                _successFlow.emit(if (msg.isNotBlank()) msg else "Invoice number updated successfully.")
+                _successFlow.emit(if (msg.isNotBlank()) msg else "Order bill generated successfully.")
             }.onFailure { err ->
-                _errorFlow.emit(err.message ?: "Failed to update invoice number")
+                _errorFlow.emit(err.message ?: "Failed to update order invoice")
             }
             _generatingBillOrderId.value = null
             onResult?.invoke(result)
@@ -183,6 +190,8 @@ class DashboardViewModelFactory(
     private val refreshPurchaseOrdersUseCase: RefreshPurchaseOrdersUseCase,
     private val getSupplierProfileUseCase: GetSupplierProfileUseCase,
     private val uploadChallanUseCase: UploadChallanUseCase,
+    private val acceptOrderUseCase: AcceptOrderUseCase,
+    private val dispatchOrderUseCase: DispatchOrderUseCase,
     private val generateBillUseCase: GenerateBillUseCase,
     private val updateSupplierProfileUseCase: UpdateSupplierProfileUseCase,
     private val getSupplierTimelineUseCase: GetSupplierTimelineUseCase,
@@ -199,6 +208,8 @@ class DashboardViewModelFactory(
                 refreshPurchaseOrdersUseCase,
                 getSupplierProfileUseCase,
                 uploadChallanUseCase,
+                acceptOrderUseCase,
+                dispatchOrderUseCase,
                 generateBillUseCase,
                 updateSupplierProfileUseCase,
                 getSupplierTimelineUseCase,

@@ -106,6 +106,26 @@ object SupplierStore {
         }
     }
 
+    fun acceptOrder(orderId: String) {
+        _purchaseOrders.value = _purchaseOrders.value.map { po ->
+            if (po.id == orderId) {
+                po.copy(
+                    status = "Accepted"
+                )
+            } else po
+        }
+    }
+
+    fun dispatchOrder(orderId: String) {
+        _purchaseOrders.value = _purchaseOrders.value.map { po ->
+            if (po.id == orderId) {
+                po.copy(
+                    status = "Dispatched"
+                )
+            } else po
+        }
+    }
+
     fun generateBill(orderId: String, invoiceNo: String) {
         _purchaseOrders.value = _purchaseOrders.value.map { po ->
             if (po.id == orderId) {

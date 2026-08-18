@@ -83,6 +83,8 @@ fun AdminDashboardScreen(
     var selectedPackageSizeFilter by remember { mutableStateOf("All") }
     var poSearchQuery by remember { mutableStateOf("") }
     var selectedPOStatusFilter by remember { mutableStateOf("All") }
+    val acceptingOrderId by viewModel.acceptingOrderId.collectAsState()
+    val dispatchingOrderId by viewModel.dispatchingOrderId.collectAsState()
     val generatingBillOrderId by viewModel.generatingBillOrderId.collectAsState()
     
     // Modals controllers
@@ -431,7 +433,7 @@ fun AdminDashboardScreen(
                             shape = RoundedCornerShape(12.dp)
                         )
 
-                        // Filters Row (Status Filter)
+                        // Status Filters (Scrollable Horizontal Tabs)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -440,54 +442,89 @@ fun AdminDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val poStatusOptions = remember(purchaseOrders) {
-                                val standardStatuses = listOf("Pending", "In Process", "Final Submitted", "Bill Generated")
+                                val standardStatuses = listOf("All", "Pending", "Accepted", "Dispatched", "In Process", "Final Submitted", "Bill Generated")
                                 val apiStatuses = purchaseOrders.map { po ->
                                     val raw = po.status.trim()
                                     when {
                                         raw.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> "Bill Generated"
                                         raw.equals("Final Submitted", ignoreCase = true) -> "Final Submitted"
                                         raw.equals("In Process", ignoreCase = true) || raw.equals("In Progress", ignoreCase = true) -> "In Process"
+                                        raw.equals("Dispatched", ignoreCase = true) || raw.equals("Dispatch", ignoreCase = true) -> "Dispatched"
+                                        raw.equals("Accepted", ignoreCase = true) || raw.equals("Accept", ignoreCase = true) -> "Accepted"
                                         raw.equals("Pending", ignoreCase = true) -> "Pending"
                                         else -> raw
                                     }
                                 }.filter { it.isNotBlank() }.distinct()
 
-                                val combined = (standardStatuses + apiStatuses).distinct()
-                                listOf("All") + combined
+                                (standardStatuses + apiStatuses).distinct()
                             }
-                            var showPOStatusMenu by remember { mutableStateOf(false) }
 
-                            Box {
-                                FilterChip(
-                                    selected = selectedPOStatusFilter != "All",
-                                    onClick = { showPOStatusMenu = true },
-                                    label = {
-                                        Text(
-                                            text = "Status: $selectedPOStatusFilter",
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                                    },
-                                    modifier = Modifier.testTag("filter_po_status_chip")
-                                )
-
-                                DropdownMenu(
-                                    expanded = showPOStatusMenu,
-                                    onDismissRequest = { showPOStatusMenu = false }
-                                ) {
-                                    poStatusOptions.forEach { status ->
-                                        DropdownMenuItem(
-                                            text = { Text(status) },
-                                            onClick = {
-                                                selectedPOStatusFilter = status
-                                                showPOStatusMenu = false
+                            val poStatusCounts = remember(purchaseOrders, poStatusOptions) {
+                                poStatusOptions.associateWith { status ->
+                                    if (status == "All") {
+                                        purchaseOrders.size
+                                    } else {
+                                        purchaseOrders.count { po ->
+                                            val rawStatus = po.status.trim()
+                                            val normalizedStatus = when {
+                                                rawStatus.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> "Bill Generated"
+                                                rawStatus.equals("Final Submitted", ignoreCase = true) -> "Final Submitted"
+                                                rawStatus.equals("Dispatched", ignoreCase = true) || rawStatus.equals("Dispatch", ignoreCase = true) -> "Dispatched"
+                                                rawStatus.equals("In Process", ignoreCase = true) || rawStatus.equals("In Progress", ignoreCase = true) -> "In Process"
+                                                rawStatus.equals("Accepted", ignoreCase = true) || rawStatus.equals("Accept", ignoreCase = true) -> "Accepted"
+                                                rawStatus.equals("Pending", ignoreCase = true) -> "Pending"
+                                                else -> rawStatus
                                             }
-                                        )
+                                            normalizedStatus.equals(status, ignoreCase = true) || rawStatus.equals(status, ignoreCase = true)
+                                        }
                                     }
                                 }
+                            }
+
+                            poStatusOptions.forEach { status ->
+                                val isSelected = selectedPOStatusFilter.equals(status, ignoreCase = true)
+                                val count = poStatusCounts[status] ?: 0
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { selectedPOStatusFilter = status },
+                                    label = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = status,
+                                                maxLines = 1,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                            Surface(
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                shape = CircleShape
+                                            ) {
+                                                Text(
+                                                    text = "$count",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    },
+                                    leadingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier.testTag("filter_po_status_${status.replace(" ", "_").lowercase()}")
+                                )
                             }
 
                             if (selectedPOStatusFilter != "All" || poSearchQuery.isNotEmpty()) {
@@ -540,7 +577,9 @@ fun AdminDashboardScreen(
                                     val normalizedStatus = when {
                                         rawStatus.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> "Bill Generated"
                                         rawStatus.equals("Final Submitted", ignoreCase = true) -> "Final Submitted"
+                                        rawStatus.equals("Dispatched", ignoreCase = true) || rawStatus.equals("Dispatch", ignoreCase = true) -> "Dispatched"
                                         rawStatus.equals("In Process", ignoreCase = true) || rawStatus.equals("In Progress", ignoreCase = true) -> "In Process"
+                                        rawStatus.equals("Accepted", ignoreCase = true) || rawStatus.equals("Accept", ignoreCase = true) -> "Accepted"
                                         rawStatus.equals("Pending", ignoreCase = true) -> "Pending"
                                         else -> rawStatus
                                     }
@@ -555,10 +594,12 @@ fun AdminDashboardScreen(
                                     val statusStr = po.status.trim()
                                     when {
                                         statusStr.equals("Pending", ignoreCase = true) || statusStr.contains("Pending", ignoreCase = true) -> 0
-                                        statusStr.equals("In Process", ignoreCase = true) || statusStr.contains("Process", ignoreCase = true) -> 1
-                                        statusStr.equals("Final Submitted", ignoreCase = true) || statusStr.contains("Final", ignoreCase = true) -> 2
-                                        statusStr.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> 3
-                                        else -> 4
+                                        statusStr.equals("Accepted", ignoreCase = true) || statusStr.contains("Accept", ignoreCase = true) -> 1
+                                        statusStr.equals("Dispatched", ignoreCase = true) || statusStr.contains("Dispatch", ignoreCase = true) -> 2
+                                        statusStr.equals("In Process", ignoreCase = true) || statusStr.contains("Process", ignoreCase = true) -> 3
+                                        statusStr.equals("Final Submitted", ignoreCase = true) || statusStr.contains("Final", ignoreCase = true) -> 4
+                                        statusStr.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> 5
+                                        else -> 6
                                     }
                                 }
                         }
@@ -576,7 +617,15 @@ fun AdminDashboardScreen(
                                 items(filteredAndSortedPOs) { order ->
                                     PurchaseOrderItemCard(
                                         order = order,
+                                        isAcceptingOrder = acceptingOrderId == order.id,
+                                        isDispatchingOrder = dispatchingOrderId == order.id,
                                         isGeneratingBill = generatingBillOrderId == order.id,
+                                        onAcceptOrderClicked = {
+                                            viewModel.acceptOrder(order.id)
+                                        },
+                                        onDispatchOrderClicked = {
+                                            viewModel.dispatchOrder(order.id)
+                                        },
                                         onGenerateBillClicked = {
                                             val uniqueInvoiceNo = "INV${System.currentTimeMillis()}_${order.id}"
                                             viewModel.generateBill(order.id, uniqueInvoiceNo)
@@ -914,6 +963,9 @@ fun ProductItemCard(
                 }
             }
 
+            val isNegotiationApproved = product.lastStatus?.trim()?.equals("Negotiation Approved", ignoreCase = true) == true ||
+                product.negotiationStatus?.trim()?.equals("Negotiation Approved", ignoreCase = true) == true
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -931,39 +983,41 @@ fun ProductItemCard(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Stock Available",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Surface(
-                        color = if (product.stock > 0) Color(0xFFE8F5E9) else Color(0xFFFFEBEE),
-                        contentColor = if (product.stock > 0) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
-                        shape = RoundedCornerShape(4.dp)
-                    ) {
+                if (isNegotiationApproved) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "${product.stock}",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                            text = "Stock Available",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(
+                            color = if (product.stock > 0) Color(0xFFE8F5E9) else Color(0xFFFFEBEE),
+                            contentColor = if (product.stock > 0) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+                            shape = RoundedCornerShape(4.dp)
+                        ) {
+                            Text(
+                                text = "${product.stock}",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "MRP",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val priceFormatted = if (product.price != null && product.price > 0.0) {
+                            if (product.price % 1.0 == 0.0) "₹${product.price.toLong()}" else "₹${product.price}"
+                        } else "N/A"
+                        Text(
+                            text = priceFormatted,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "MRP",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    val priceFormatted = if (product.price != null && product.price > 0.0) {
-                        if (product.price % 1.0 == 0.0) "₹${product.price.toLong()}" else "₹${product.price}"
-                    } else "N/A"
-                    Text(
-                        text = priceFormatted,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
             }
 
@@ -974,7 +1028,6 @@ fun ProductItemCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val isNegotiationApproved = product.lastStatus?.trim()?.equals("Negotiation Approved", ignoreCase = true) == true
                 if (isNegotiationApproved) {
                     OutlinedButton(
                         onClick = { showUpdateStockDialog = true },
@@ -1462,8 +1515,12 @@ fun TimelineItemRow(
 @Composable
 fun PurchaseOrderItemCard(
     order: PurchaseOrder,
+    isAcceptingOrder: Boolean = false,
+    isDispatchingOrder: Boolean = false,
     isGeneratingBill: Boolean = false,
-    onGenerateBillClicked: () -> Unit
+    onAcceptOrderClicked: () -> Unit = {},
+    onDispatchOrderClicked: () -> Unit = {},
+    onGenerateBillClicked: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showInvoiceDialog by remember { mutableStateOf(false) }
@@ -1997,6 +2054,50 @@ fun PurchaseOrderItemCard(
 
             // Action section according to status
             when {
+                order.status.equals("Pending", ignoreCase = true) -> {
+                    Button(
+                        onClick = onAcceptOrderClicked,
+                        enabled = !isAcceptingOrder,
+                        modifier = Modifier.fillMaxWidth().testTag("accept_order_action_${order.id}"),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                    ) {
+                        if (isAcceptingOrder) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Accepting Order...")
+                        } else {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Accept Order")
+                        }
+                    }
+                }
+                order.status.equals("Accepted", ignoreCase = true) || order.status.equals("Accepeted", ignoreCase = true) -> {
+                    Button(
+                        onClick = onDispatchOrderClicked,
+                        enabled = !isDispatchingOrder,
+                        modifier = Modifier.fillMaxWidth().testTag("dispatch_order_action_${order.id}"),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0288D1))
+                    ) {
+                        if (isDispatchingOrder) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Dispatching Order...")
+                        } else {
+                            Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Dispatch Order")
+                        }
+                    }
+                }
                 order.status.equals("Bill Generated", ignoreCase = true) || order.billGenerated -> {
                     Row(
                         modifier = Modifier
@@ -2072,24 +2173,6 @@ fun PurchaseOrderItemCard(
                         }
                     }
                 }
-                // order.status.equals("In Process", ignoreCase = true) -> {
-                //     Text(
-                //         text = "⌛ Challans received from API. Awaiting final submission.",
-                //         style = MaterialTheme.typography.bodySmall,
-                //         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                //         textAlign = TextAlign.Center,
-                //         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                //     )
-                // }
-                // else -> {
-                //     Text(
-                //         text = "⌛ Order pending. Delivery challans will arrive via API.",
-                //         style = MaterialTheme.typography.bodySmall,
-                //         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                //         textAlign = TextAlign.Center,
-                //         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                //     )
-                // }
             }
         }
     }
@@ -2156,6 +2239,8 @@ fun AdminDashboardScreenPreview() {
     val refreshPurchaseOrdersUseCase = com.example.domain.usecase.RefreshPurchaseOrdersUseCase(purchaseOrderRepository)
     val getSupplierProfileUseCase = GetSupplierProfileUseCase(purchaseOrderRepository)
     val uploadChallanUseCase = UploadChallanUseCase(purchaseOrderRepository)
+    val acceptOrderUseCase = com.example.domain.usecase.AcceptOrderUseCase(purchaseOrderRepository)
+    val dispatchOrderUseCase = com.example.domain.usecase.DispatchOrderUseCase(purchaseOrderRepository)
     val generateBillUseCase = GenerateBillUseCase(purchaseOrderRepository)
     val updateSupplierProfileUseCase = UpdateSupplierProfileUseCase(purchaseOrderRepository)
     val getSupplierTimelineUseCase = GetSupplierTimelineUseCase(productRepository)
@@ -2169,6 +2254,8 @@ fun AdminDashboardScreenPreview() {
         refreshPurchaseOrdersUseCase = refreshPurchaseOrdersUseCase,
         getSupplierProfileUseCase = getSupplierProfileUseCase,
         uploadChallanUseCase = uploadChallanUseCase,
+        acceptOrderUseCase = acceptOrderUseCase,
+        dispatchOrderUseCase = dispatchOrderUseCase,
         generateBillUseCase = generateBillUseCase,
         updateSupplierProfileUseCase = updateSupplierProfileUseCase,
         getSupplierTimelineUseCase = getSupplierTimelineUseCase,

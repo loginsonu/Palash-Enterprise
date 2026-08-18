@@ -7,6 +7,8 @@ import com.example.data.api.model.UpdateInvoiceRequestDto
 import com.example.data.api.model.UpdateInvoiceResponseDto
 import com.example.data.api.model.UpdateProfileRequestDto
 import com.example.data.api.model.UpdateProfileResponseDto
+import com.example.data.api.model.UpdateSupplierOrderRequestDto
+import com.example.data.api.model.UpdateSupplierOrderResponseDto
 import com.example.domain.model.PurchaseOrder as DomainPurchaseOrder
 import com.example.domain.model.SupplierProfile as DomainSupplierProfile
 import com.example.domain.repository.PurchaseOrderRepository
@@ -70,27 +72,41 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
         SupplierStore.uploadChallan(orderId, fileName, pmName, smName)
     }
 
-    override suspend fun generateBill(orderId: String, invoiceNo: String): Result<String> = withContext(Dispatchers.IO) {
+    private suspend fun updateSupplierOrderStatus(
+        flag: String,
+        status: String,
+        orderId: String,
+        invoiceNo: String = "",
+        supplierId: Int? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val targetSupplierId = supplierId ?: SupplierStore.currentSupplierId.value
         try {
-            val req = UpdateInvoiceRequestDto(
+            val req = UpdateSupplierOrderRequestDto(
+                flag = flag,
+                status = status,
+                supplierId = targetSupplierId,
                 orderNo = orderId.trim(),
                 invoiceNO = invoiceNo.trim()
             )
-            val response = apiService.updateInvoice(req)
+            val response = apiService.updateSupplierOrder(req)
             val body = response.body()
             if (response.isSuccessful && body != null) {
                 if (body.success == true) {
-                    SupplierStore.generateBill(orderId, invoiceNo)
-                    refreshPurchaseOrders()
-                    Result.success(body.message ?: "Invoice number updated successfully.")
+                    when (flag) {
+                        "Accepeted" -> SupplierStore.acceptOrder(orderId)
+                        "Dispatched" -> SupplierStore.dispatchOrder(orderId)
+                        "InvoiceNO" -> SupplierStore.generateBill(orderId, invoiceNo)
+                    }
+                    refreshPurchaseOrders(targetSupplierId)
+                    Result.success(body.message ?: "Order updated successfully")
                 } else {
-                    Result.failure(Exception(body.message ?: "Failed to update invoice number."))
+                    Result.failure(Exception(body.message ?: "Failed to update order"))
                 }
             } else {
                 val errorMsg = try {
                     val errStr = response.errorBody()?.string()
                     if (!errStr.isNullOrBlank() && errStr.contains("message")) {
-                        val adapter = RetrofitClient.moshi.adapter(UpdateInvoiceResponseDto::class.java)
+                        val adapter = RetrofitClient.moshi.adapter(UpdateSupplierOrderResponseDto::class.java)
                         adapter.fromJson(errStr)?.message
                     } else null
                 } catch (e: Exception) {
@@ -99,8 +115,38 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            Result.failure(Exception(e.localizedMessage ?: "Network error submitting invoice"))
+            Result.failure(Exception(e.localizedMessage ?: "Network error updating order"))
         }
+    }
+
+    override suspend fun acceptOrder(orderId: String, supplierId: Int?): Result<String> {
+        return updateSupplierOrderStatus(
+            flag = "Accepeted",
+            status = "Accepeted",
+            orderId = orderId,
+            invoiceNo = "",
+            supplierId = supplierId
+        )
+    }
+
+    override suspend fun dispatchOrder(orderId: String, supplierId: Int?): Result<String> {
+        return updateSupplierOrderStatus(
+            flag = "Dispatched",
+            status = "Dispatched",
+            orderId = orderId,
+            invoiceNo = "",
+            supplierId = supplierId
+        )
+    }
+
+    override suspend fun generateBill(orderId: String, invoiceNo: String, supplierId: Int?): Result<String> {
+        return updateSupplierOrderStatus(
+            flag = "InvoiceNO",
+            status = "InvoiceNO",
+            orderId = orderId,
+            invoiceNo = invoiceNo,
+            supplierId = supplierId
+        )
     }
 
     override suspend fun updateProfile(updated: DomainSupplierProfile): Result<Unit> = withContext(Dispatchers.IO) {

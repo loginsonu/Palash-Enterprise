@@ -10,6 +10,7 @@ data class SupplierOrderPaymentDto(
     @Json(name = "status") val status: String?,
     @Json(name = "invoiceNumber") val invoiceNumber: String?,
     @Json(name = "paymentDate") val paymentDate: String?,
+    @Json(name = "paymentstatus") val paymentstatus: String? = null,
     @Json(name = "orderItems") val orderItems: List<SupplierOrderItemDto>?,
     @Json(name = "challans") val challans: List<SupplierChallanDto>?
 )
@@ -19,7 +20,9 @@ data class SupplierOrderItemDto(
     @Json(name = "productname") val productname: String?,
     @Json(name = "orderquantity") val orderquantity: Int?,
     @Json(name = "unit") val unit: String?,
-    @Json(name = "pricePerUnit") val pricePerUnit: Double?
+    @Json(name = "pricePerUnit") val pricePerUnit: Double?,
+    @Json(name = "receivedQty") val receivedQty: Int? = null,
+    @Json(name = "orderItemstatus") val orderItemstatus: String? = null
 )
 
 @JsonClass(generateAdapter = true)

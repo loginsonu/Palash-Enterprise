@@ -14,7 +14,9 @@ data class PurchaseOrderItem(
     val name: String,
     val quantity: Int,
     val unit: String,
-    val pricePerUnit: Double? = null
+    val pricePerUnit: Double? = null,
+    val receivedQty: Int? = null,
+    val orderItemStatus: String? = null
 )
 
 data class PurchaseOrder(

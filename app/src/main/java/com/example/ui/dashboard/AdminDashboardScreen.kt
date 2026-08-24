@@ -1507,6 +1507,7 @@ fun PurchaseOrderItemCard(
 ) {
     val context = LocalContext.current
     var showInvoiceDialog by remember { mutableStateOf(false) }
+    var showSummaryDialog by remember { mutableStateOf(false) }
 
     val rawStatus = order.status.trim()
     val normalizedStatus = when {
@@ -1517,6 +1518,345 @@ fun PurchaseOrderItemCard(
         rawStatus.equals("Bill Generated", ignoreCase = true) -> "Bill Generated"
         rawStatus.equals("Pending", ignoreCase = true) -> "Pending"
         else -> rawStatus
+    }
+
+    LaunchedEffect(normalizedStatus) {
+        if (normalizedStatus == "Bill Generated") {
+            showSummaryDialog = false
+        }
+    }
+
+    if (showSummaryDialog) {
+        val computedTotalFromSubtotals = remember(order.orderItems) {
+            if (order.orderItems.isNotEmpty()) {
+                val sum = order.orderItems.sumOf { item ->
+                    val effectiveQty = item.receivedQty ?: item.quantity
+                    (item.pricePerUnit ?: 0.0) * effectiveQty
+                }
+                if (sum > 0.0) sum else null
+            } else null
+        }
+        val totalBillingAmount = computedTotalFromSubtotals ?: order.amount
+
+        AlertDialog(
+            onDismissRequest = { if (!isGeneratingBill) showSummaryDialog = false },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ReceiptLong,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Order Summary & Billing",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Header Card with Order Meta Info
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Order No:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = order.id,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (order.date.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Date:",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = order.date,
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Status:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Surface(
+                                    color = Color(0xFF1565C0).copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = "Final Submitted",
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1565C0)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Product Details Section
+                    Text(
+                        text = "Products Detail (${order.orderItems.size} Items)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    if (order.orderItems.isNotEmpty()) {
+                        order.orderItems.forEach { item ->
+                            val effectiveQty = item.receivedQty ?: item.quantity
+                            val itemTotal = item.pricePerUnit?.let { it * effectiveQty }
+                            
+                            val itemStatusText = item.orderItemStatus?.takeIf { it.isNotBlank() } ?: "Fulfilled"
+                            val isPartial = itemStatusText.contains("Partial", ignoreCase = true)
+                            val statusBadgeBg = if (isPartial) Color(0xFFFFF3E0) else Color(0xFFE8F5E9)
+                            val statusBadgeFg = if (isPartial) Color(0xFFE65100) else Color(0xFF2E7D32)
+
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Text(
+                                            text = item.name,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(
+                                            color = statusBadgeBg,
+                                            shape = RoundedCornerShape(4.dp)
+                                        ) {
+                                            Text(
+                                                text = itemStatusText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = statusBadgeFg,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = "Quantity Asked:",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = "${item.quantity} ${item.unit}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                text = "Quantity Fulfilled:",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = "${item.receivedQty ?: item.quantity} ${item.unit}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isPartial) Color(0xFFE65100) else Color(0xFF2E7D32)
+                                            )
+                                        }
+                                    }
+
+                                    if (item.pricePerUnit != null) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(vertical = 2.dp),
+                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.08f)
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Rate: ₹${item.pricePerUnit} / ${item.unit}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            if (itemTotal != null) {
+                                                Text(
+                                                    text = "₹${String.format(java.util.Locale.US, "%.2f", itemTotal)}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = order.items,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    // Delivery Challans info if present
+                    if (order.challans.isNotEmpty()) {
+                        Text(
+                            text = "Delivery Challans (${order.challans.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        order.challans.forEach { challan ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = if (challan.id.isNotBlank()) "Challan: ${challan.id}" else challan.fileName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        if (challan.date.isNotBlank()) {
+                                            Text(
+                                                text = challan.date,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    if (challan.amount != null) {
+                                        Text(
+                                            text = "₹${if (challan.amount % 1.0 == 0.0) challan.amount.toLong().toString() else String.format(java.util.Locale.US, "%.2f", challan.amount)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    // Total Amount
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Total Billing Amount:",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "₹${String.format(java.util.Locale.US, "%.2f", totalBillingAmount)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onGenerateBillClicked()
+                    },
+                    enabled = !isGeneratingBill,
+                    modifier = Modifier.testTag("summary_dialog_generate_bill_button"),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    if (isGeneratingBill) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Generating Bill...")
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Send,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Generate Bill")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showSummaryDialog = false },
+                    enabled = !isGeneratingBill,
+                    modifier = Modifier.testTag("close_summary_dialog_button")
+                ) {
+                    Text("Close")
+                }
+            }
+        )
     }
 
     if (showInvoiceDialog) {
@@ -1600,6 +1940,31 @@ fun PurchaseOrderItemCard(
                             //         style = MaterialTheme.typography.labelMedium
                             //     )
                             // }
+                            val paymentStatusVal = order.paymentStatus.takeIf { it.isNotBlank() && it != "N/A" } ?: "Pending"
+                            val isPaid = paymentStatusVal.equals("Paid", ignoreCase = true) || paymentStatusVal.equals("Success", ignoreCase = true)
+                            val isPending = paymentStatusVal.equals("Pending", ignoreCase = true)
+                            val paymentColor = when {
+                                isPaid -> Color(0xFF2E7D32)
+                                isPending -> Color(0xFFEF6C00)
+                                else -> MaterialTheme.colorScheme.primary
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Payment Status:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = paymentStatusVal,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = paymentColor
+                                )
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -2115,27 +2480,16 @@ fun PurchaseOrderItemCard(
                         }
                     }
                 }
-                // 3. Final Submitted: show Generate Bill button
+                // 3. Final Submitted: show View Summary & Generate Bill button
                 "Final Submitted" -> {
                     Button(
-                        onClick = onGenerateBillClicked,
-                        enabled = !isGeneratingBill,
-                        modifier = Modifier.fillMaxWidth().testTag("generate_bill_action"),
+                        onClick = { showSummaryDialog = true },
+                        modifier = Modifier.fillMaxWidth().testTag("view_summary_and_generate_bill_${order.id}"),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        if (isGeneratingBill) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Generating Bill...")
-                        } else {
-                            Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Generate Bill")
-                        }
+                        Icon(Icons.Default.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("View Summary & Generate Bill")
                     }
                 }
                 // 4. Bill Generated: show View Invoice / Invoice details
@@ -2159,12 +2513,36 @@ fun PurchaseOrderItemCard(
                                 tint = Color(0xFF2E7D32),
                                 modifier = Modifier.size(20.dp)
                             )
-                            Column {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = "Invoice Filed: ${order.invoiceNumber ?: "N/A"}",
+                                    text = "Invoice Generated: ${order.invoiceNumber ?: "N/A"}",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold
                                 )
+                                val paymentStatusVal = order.paymentStatus.takeIf { it.isNotBlank() && it != "N/A" } ?: "Pending"
+                                val isPaid = paymentStatusVal.equals("Paid", ignoreCase = true) || paymentStatusVal.equals("Success", ignoreCase = true)
+                                val isPending = paymentStatusVal.equals("Pending", ignoreCase = true)
+                                val paymentColor = when {
+                                    isPaid -> Color(0xFF2E7D32)
+                                    isPending -> Color(0xFFEF6C00)
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "Payment Status:",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = paymentStatusVal,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = paymentColor
+                                    )
+                                }
                                 Text(
                                     text = "Payment Date: ${order.paymentDate ?: "Processing"}",
                                     style = MaterialTheme.typography.labelSmall,

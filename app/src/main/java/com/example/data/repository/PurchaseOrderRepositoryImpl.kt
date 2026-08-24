@@ -194,7 +194,9 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
                 name = item.productname ?: "",
                 quantity = item.orderquantity ?: 0,
                 unit = item.unit ?: "",
-                pricePerUnit = item.pricePerUnit
+                pricePerUnit = item.pricePerUnit,
+                receivedQty = item.receivedQty,
+                orderItemStatus = item.orderItemstatus
             )
         } ?: emptyList()
 
@@ -226,6 +228,7 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
         val currentStatus = status?.takeIf { it.isNotBlank() }?.trim() ?: "Pending"
         val invNo = invoiceNumber?.takeIf { it.isNotBlank() }?.trim()
         val isBillGen = currentStatus.equals("Bill Generated", ignoreCase = true)
+        val mappedPaymentStatus = paymentstatus?.takeIf { it.isNotBlank() }?.trim() ?: "N/A"
 
         return DomainPurchaseOrder(
             id = orderId,
@@ -235,6 +238,7 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
             amount = amount ?: 0.0,
             status = currentStatus,
             invoiceNumber = invNo,
+            paymentStatus = mappedPaymentStatus,
             paymentDate = paymentDate?.takeIf { it.isNotBlank() },
             billGenerated = isBillGen,
             challans = mappedChallans
@@ -277,7 +281,9 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
             name = name,
             quantity = quantity,
             unit = unit,
-            pricePerUnit = pricePerUnit
+            pricePerUnit = pricePerUnit,
+            receivedQty = receivedQty,
+            orderItemStatus = orderItemStatus
         )
     }
 

@@ -6,7 +6,8 @@ data class DeliveryChallan(
     val url: String? = null,
     val signedByPurchaseManager: String = "",
     val signedByStoreManager: String = "",
-    val date: String
+    val date: String,
+    val amount: Double? = null
 )
 
 data class PurchaseOrderItem(

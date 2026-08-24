@@ -218,13 +218,14 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
                 url = urlVal,
                 signedByPurchaseManager = "",
                 signedByStoreManager = "",
-                date = ch.date ?: ""
+                date = ch.date ?: "",
+                amount = ch.amount
             )
         } ?: emptyList()
 
         val currentStatus = status?.takeIf { it.isNotBlank() }?.trim() ?: "Pending"
         val invNo = invoiceNumber?.takeIf { it.isNotBlank() }?.trim()
-        val isBillGen = !invNo.isNullOrBlank() || currentStatus.equals("Bill Generated", ignoreCase = true)
+        val isBillGen = currentStatus.equals("Bill Generated", ignoreCase = true)
 
         return DomainPurchaseOrder(
             id = orderId,
@@ -266,7 +267,8 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
             fileName = fileName,
             signedByPurchaseManager = signedByPurchaseManager,
             signedByStoreManager = signedByStoreManager,
-            date = date
+            date = date,
+            amount = amount
         )
     }
 

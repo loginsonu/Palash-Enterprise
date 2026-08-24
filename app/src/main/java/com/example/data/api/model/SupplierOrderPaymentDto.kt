@@ -27,5 +27,6 @@ data class SupplierChallanDto(
     @Json(name = "challanNo") val challanNo: String?,
     @Json(name = "fileName") val fileName: String?,
     @Json(name = "url") val url: String?,
-    @Json(name = "date") val date: String?
+    @Json(name = "date") val date: String?,
+    @Json(name = "amount") val amount: Double?
 )

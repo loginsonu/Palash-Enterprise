@@ -441,25 +441,9 @@ fun AdminDashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val poStatusOptions = remember(purchaseOrders) {
-                                val standardStatuses = listOf("All", "Pending", "Accepted", "Dispatched", "In Process", "Final Submitted", "Bill Generated")
-                                val apiStatuses = purchaseOrders.map { po ->
-                                    val raw = po.status.trim()
-                                    when {
-                                        raw.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> "Bill Generated"
-                                        raw.equals("Final Submitted", ignoreCase = true) -> "Final Submitted"
-                                        raw.equals("In Process", ignoreCase = true) || raw.equals("In Progress", ignoreCase = true) -> "In Process"
-                                        raw.equals("Dispatched", ignoreCase = true) || raw.equals("Dispatch", ignoreCase = true) -> "Dispatched"
-                                        raw.equals("Accepted", ignoreCase = true) || raw.equals("Accept", ignoreCase = true) -> "Accepted"
-                                        raw.equals("Pending", ignoreCase = true) -> "Pending"
-                                        else -> raw
-                                    }
-                                }.filter { it.isNotBlank() }.distinct()
+                            val poStatusOptions = listOf("All", "Pending", "Accepted", "Dispatched", "In Process", "Final Submitted", "Bill Generated")
 
-                                (standardStatuses + apiStatuses).distinct()
-                            }
-
-                            val poStatusCounts = remember(purchaseOrders, poStatusOptions) {
+                            val poStatusCounts = remember(purchaseOrders) {
                                 poStatusOptions.associateWith { status ->
                                     if (status == "All") {
                                         purchaseOrders.size
@@ -467,15 +451,15 @@ fun AdminDashboardScreen(
                                         purchaseOrders.count { po ->
                                             val rawStatus = po.status.trim()
                                             val normalizedStatus = when {
-                                                rawStatus.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> "Bill Generated"
-                                                rawStatus.equals("Final Submitted", ignoreCase = true) -> "Final Submitted"
+                                                rawStatus.equals("Accepted", ignoreCase = true) || rawStatus.equals("Accepeted", ignoreCase = true) || rawStatus.equals("Accept", ignoreCase = true) -> "Accepted"
                                                 rawStatus.equals("Dispatched", ignoreCase = true) || rawStatus.equals("Dispatch", ignoreCase = true) -> "Dispatched"
                                                 rawStatus.equals("In Process", ignoreCase = true) || rawStatus.equals("In Progress", ignoreCase = true) -> "In Process"
-                                                rawStatus.equals("Accepted", ignoreCase = true) || rawStatus.equals("Accept", ignoreCase = true) -> "Accepted"
+                                                rawStatus.equals("Final Submitted", ignoreCase = true) || rawStatus.equals("Final Submit", ignoreCase = true) -> "Final Submitted"
+                                                rawStatus.equals("Bill Generated", ignoreCase = true) -> "Bill Generated"
                                                 rawStatus.equals("Pending", ignoreCase = true) -> "Pending"
                                                 else -> rawStatus
                                             }
-                                            normalizedStatus.equals(status, ignoreCase = true) || rawStatus.equals(status, ignoreCase = true)
+                                            normalizedStatus.equals(status, ignoreCase = true)
                                         }
                                     }
                                 }
@@ -575,30 +559,29 @@ fun AdminDashboardScreen(
 
                                     val rawStatus = po.status.trim()
                                     val normalizedStatus = when {
-                                        rawStatus.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> "Bill Generated"
-                                        rawStatus.equals("Final Submitted", ignoreCase = true) -> "Final Submitted"
+                                        rawStatus.equals("Accepted", ignoreCase = true) || rawStatus.equals("Accepeted", ignoreCase = true) || rawStatus.equals("Accept", ignoreCase = true) -> "Accepted"
                                         rawStatus.equals("Dispatched", ignoreCase = true) || rawStatus.equals("Dispatch", ignoreCase = true) -> "Dispatched"
                                         rawStatus.equals("In Process", ignoreCase = true) || rawStatus.equals("In Progress", ignoreCase = true) -> "In Process"
-                                        rawStatus.equals("Accepted", ignoreCase = true) || rawStatus.equals("Accept", ignoreCase = true) -> "Accepted"
+                                        rawStatus.equals("Final Submitted", ignoreCase = true) || rawStatus.equals("Final Submit", ignoreCase = true) -> "Final Submitted"
+                                        rawStatus.equals("Bill Generated", ignoreCase = true) -> "Bill Generated"
                                         rawStatus.equals("Pending", ignoreCase = true) -> "Pending"
                                         else -> rawStatus
                                     }
 
                                     val matchesStatus = selectedPOStatusFilter == "All" ||
-                                            normalizedStatus.equals(selectedPOStatusFilter, ignoreCase = true) ||
-                                            rawStatus.equals(selectedPOStatusFilter, ignoreCase = true)
+                                            normalizedStatus.equals(selectedPOStatusFilter, ignoreCase = true)
 
                                     matchesSearch && matchesStatus
                                 }
                                 .sortedBy { po ->
-                                    val statusStr = po.status.trim()
+                                    val rawStatus = po.status.trim()
                                     when {
-                                        statusStr.equals("Pending", ignoreCase = true) || statusStr.contains("Pending", ignoreCase = true) -> 0
-                                        statusStr.equals("Accepted", ignoreCase = true) || statusStr.contains("Accept", ignoreCase = true) -> 1
-                                        statusStr.equals("Dispatched", ignoreCase = true) || statusStr.contains("Dispatch", ignoreCase = true) -> 2
-                                        statusStr.equals("In Process", ignoreCase = true) || statusStr.contains("Process", ignoreCase = true) -> 3
-                                        statusStr.equals("Final Submitted", ignoreCase = true) || statusStr.contains("Final", ignoreCase = true) -> 4
-                                        statusStr.equals("Bill Generated", ignoreCase = true) || po.billGenerated -> 5
+                                        rawStatus.equals("Pending", ignoreCase = true) -> 0
+                                        rawStatus.equals("Accepted", ignoreCase = true) || rawStatus.equals("Accepeted", ignoreCase = true) || rawStatus.equals("Accept", ignoreCase = true) -> 1
+                                        rawStatus.equals("Dispatched", ignoreCase = true) || rawStatus.equals("Dispatch", ignoreCase = true) -> 2
+                                        rawStatus.equals("In Process", ignoreCase = true) || rawStatus.equals("In Progress", ignoreCase = true) -> 3
+                                        rawStatus.equals("Final Submitted", ignoreCase = true) || rawStatus.equals("Final Submit", ignoreCase = true) -> 4
+                                        rawStatus.equals("Bill Generated", ignoreCase = true) -> 5
                                         else -> 6
                                     }
                                 }
@@ -1525,6 +1508,17 @@ fun PurchaseOrderItemCard(
     val context = LocalContext.current
     var showInvoiceDialog by remember { mutableStateOf(false) }
 
+    val rawStatus = order.status.trim()
+    val normalizedStatus = when {
+        rawStatus.equals("Accepted", ignoreCase = true) || rawStatus.equals("Accepeted", ignoreCase = true) || rawStatus.equals("Accept", ignoreCase = true) -> "Accepted"
+        rawStatus.equals("Dispatched", ignoreCase = true) || rawStatus.equals("Dispatch", ignoreCase = true) -> "Dispatched"
+        rawStatus.equals("In Process", ignoreCase = true) || rawStatus.equals("In Progress", ignoreCase = true) -> "In Process"
+        rawStatus.equals("Final Submitted", ignoreCase = true) || rawStatus.equals("Final Submit", ignoreCase = true) -> "Final Submitted"
+        rawStatus.equals("Bill Generated", ignoreCase = true) -> "Bill Generated"
+        rawStatus.equals("Pending", ignoreCase = true) -> "Pending"
+        else -> rawStatus
+    }
+
     if (showInvoiceDialog) {
         AlertDialog(
             onDismissRequest = { showInvoiceDialog = false },
@@ -1860,18 +1854,15 @@ fun PurchaseOrderItemCard(
                     )
                 }
                 
-                // Status mapping: Pending, In Process, Final Submitted, Bill Generated
-                val (statusColor, displayStatus) = when {
-                    order.status.trim().equals("Bill Generated", ignoreCase = true) || order.billGenerated ->
-                        Color(0xFF2E7D32) to "Bill Generated"
-                    order.status.trim().equals("Final Submitted", ignoreCase = true) ->
-                        Color(0xFF1565C0) to "Final Submitted"
-                    order.status.trim().equals("In Process", ignoreCase = true) || order.status.trim().equals("In Progress", ignoreCase = true) ->
-                        Color(0xFFEF6C00) to "In Process"
-                    order.status.trim().equals("Pending", ignoreCase = true) ->
-                        Color(0xFFD32F2F) to "Pending"
-                    else ->
-                        Color(0xFF757575) to order.status.trim()
+                // Status mapping: Pending, Accepted, Dispatched, In Process, Final Submitted, Bill Generated
+                val (statusColor, displayStatus) = when (normalizedStatus) {
+                    "Bill Generated" -> Color(0xFF2E7D32) to "Bill Generated"
+                    "Final Submitted" -> Color(0xFF1565C0) to "Final Submitted"
+                    "In Process" -> Color(0xFFEF6C00) to "In Process"
+                    "Dispatched" -> Color(0xFF673AB7) to "Dispatched"
+                    "Accepted" -> Color(0xFF0288D1) to "Accepted"
+                    "Pending" -> Color(0xFFD32F2F) to "Pending"
+                    else -> Color(0xFF757575) to rawStatus
                 }
 
                 Surface(
@@ -1930,7 +1921,7 @@ fun PurchaseOrderItemCard(
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f, fill = false)
                                     ) {
                                         Icon(
                                             imageVector = if (challan.fileName.lowercase().endsWith(".pdf")) Icons.Default.PictureAsPdf else Icons.Default.Image,
@@ -1946,6 +1937,40 @@ fun PurchaseOrderItemCard(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+
+                                    if (challan.amount != null) {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "₹${if (challan.amount % 1.0 == 0.0) challan.amount.toLong().toString() else String.format(java.util.Locale.US, "%.2f", challan.amount)}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 22.dp, top = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (challan.fileName.isNotBlank()) {
+                                        Text(
+                                            text = challan.fileName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                     if (challan.date.isNotBlank()) {
                                         Text(
                                             text = challan.date,
@@ -1953,16 +1978,6 @@ fun PurchaseOrderItemCard(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                }
-                                if (challan.fileName.isNotBlank()) {
-                                    Text(
-                                        text = challan.fileName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(start = 22.dp)
-                                    )
                                 }
 
                                 if (!challan.url.isNullOrBlank()) {
@@ -2052,9 +2067,10 @@ fun PurchaseOrderItemCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
 
-            // Action section according to status
-            when {
-                order.status.equals("Pending", ignoreCase = true) -> {
+            // Action section according to normalized status
+            when (normalizedStatus) {
+                // 1. Pending: show Accept Order button
+                "Pending" -> {
                     Button(
                         onClick = onAcceptOrderClicked,
                         enabled = !isAcceptingOrder,
@@ -2076,7 +2092,8 @@ fun PurchaseOrderItemCard(
                         }
                     }
                 }
-                order.status.equals("Accepted", ignoreCase = true) || order.status.equals("Accepeted", ignoreCase = true) -> {
+                // 2. Accepted: show Dispatch Order button ONLY for Accepted status
+                "Accepted" -> {
                     Button(
                         onClick = onDispatchOrderClicked,
                         enabled = !isDispatchingOrder,
@@ -2098,7 +2115,31 @@ fun PurchaseOrderItemCard(
                         }
                     }
                 }
-                order.status.equals("Bill Generated", ignoreCase = true) || order.billGenerated -> {
+                // 3. Final Submitted: show Generate Bill button
+                "Final Submitted" -> {
+                    Button(
+                        onClick = onGenerateBillClicked,
+                        enabled = !isGeneratingBill,
+                        modifier = Modifier.fillMaxWidth().testTag("generate_bill_action"),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        if (isGeneratingBill) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Generating Bill...")
+                        } else {
+                            Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Generate Bill")
+                        }
+                    }
+                }
+                // 4. Bill Generated: show View Invoice / Invoice details
+                "Bill Generated" -> {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2148,28 +2189,6 @@ fun PurchaseOrderItemCard(
                                 text = "View Invoice",
                                 style = MaterialTheme.typography.labelSmall
                             )
-                        }
-                    }
-                }
-                order.status.equals("Final Submitted", ignoreCase = true) -> {
-                    Button(
-                        onClick = onGenerateBillClicked,
-                        enabled = !isGeneratingBill,
-                        modifier = Modifier.fillMaxWidth().testTag("generate_bill_action"),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                    ) {
-                        if (isGeneratingBill) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Generating Bill...")
-                        } else {
-                            Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Generate Bill")
                         }
                     }
                 }

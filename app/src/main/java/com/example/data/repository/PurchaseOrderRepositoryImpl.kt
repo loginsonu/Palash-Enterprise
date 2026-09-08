@@ -227,6 +227,7 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
 
         val currentStatus = status?.takeIf { it.isNotBlank() }?.trim() ?: "Pending"
         val invNo = invoiceNumber?.takeIf { it.isNotBlank() }?.trim()
+        val invUrl = invoiceUrl?.takeIf { it.isNotBlank() }?.trim()
         val isBillGen = currentStatus.equals("Bill Generated", ignoreCase = true)
         val mappedPaymentStatus = paymentstatus?.takeIf { it.isNotBlank() }?.trim() ?: "N/A"
 
@@ -238,6 +239,7 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
             amount = amount ?: 0.0,
             status = currentStatus,
             invoiceNumber = invNo,
+            invoiceUrl = invUrl,
             paymentStatus = mappedPaymentStatus,
             paymentDate = paymentDate?.takeIf { it.isNotBlank() },
             billGenerated = isBillGen,
@@ -258,6 +260,7 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
             signedByStoreManager = signedByStoreManager,
             billGenerated = billGenerated,
             invoiceNumber = invoiceNumber,
+            invoiceUrl = invoiceUrl,
             paymentStatus = paymentStatus,
             paymentTxnId = paymentTxnId,
             paymentDate = paymentDate,

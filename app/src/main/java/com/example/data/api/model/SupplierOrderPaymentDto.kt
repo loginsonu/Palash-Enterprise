@@ -9,6 +9,7 @@ data class SupplierOrderPaymentDto(
     @Json(name = "amount") val amount: Double?,
     @Json(name = "status") val status: String?,
     @Json(name = "invoiceNumber") val invoiceNumber: String?,
+    @Json(name = "invoiceUrl") val invoiceUrl: String? = null,
     @Json(name = "paymentDate") val paymentDate: String?,
     @Json(name = "paymentstatus") val paymentstatus: String? = null,
     @Json(name = "orderItems") val orderItems: List<SupplierOrderItemDto>?,

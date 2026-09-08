@@ -35,6 +35,7 @@ data class PurchaseOrder(
     val signedByStoreManager: String? = null,
     val billGenerated: Boolean = false,
     val invoiceNumber: String? = null,
+    val invoiceUrl: String? = null,
     val paymentStatus: String = "N/A", // "N/A", "Awaiting Bill", "Processing", "Paid"
     val paymentTxnId: String? = null,
     val paymentDate: String? = null,

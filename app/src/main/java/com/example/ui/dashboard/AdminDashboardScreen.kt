@@ -1506,7 +1506,6 @@ fun PurchaseOrderItemCard(
     onGenerateBillClicked: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    var showInvoiceDialog by remember { mutableStateOf(false) }
     var showSummaryDialog by remember { mutableStateOf(false) }
 
     val rawStatus = order.status.trim()
@@ -1859,248 +1858,6 @@ fun PurchaseOrderItemCard(
         )
     }
 
-    if (showInvoiceDialog) {
-        AlertDialog(
-            onDismissRequest = { showInvoiceDialog = false },
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Receipt,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Invoice Details",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Header Card with Meta Info
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Invoice No:",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = order.invoiceNumber.takeIf { !it.isNullOrBlank() } ?: order.id,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Order No:",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = order.id,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            // Row(
-                            //     modifier = Modifier.fillMaxWidth(),
-                            //     horizontalArrangement = Arrangement.SpaceBetween
-                            // ) {
-                            //     Text(
-                            //         text = "Order Date:",
-                            //         style = MaterialTheme.typography.labelMedium,
-                            //         color = MaterialTheme.colorScheme.onSurfaceVariant
-                            //     )
-                            //     Text(
-                            //         text = order.date,
-                            //         style = MaterialTheme.typography.labelMedium
-                            //     )
-                            // }
-                            val paymentStatusVal = order.paymentStatus.takeIf { it.isNotBlank() && it != "N/A" } ?: "Pending"
-                            val isPaid = paymentStatusVal.equals("Paid", ignoreCase = true) || paymentStatusVal.equals("Success", ignoreCase = true)
-                            val isPending = paymentStatusVal.equals("Pending", ignoreCase = true)
-                            val paymentColor = when {
-                                isPaid -> Color(0xFF2E7D32)
-                                isPending -> Color(0xFFEF6C00)
-                                else -> MaterialTheme.colorScheme.primary
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Payment Status:",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = paymentStatusVal,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = paymentColor
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Payment Date:",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = order.paymentDate ?: "Processing",
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Status:",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = order.status,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF2E7D32)
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = "Item Details",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    // Items list
-                    if (order.orderItems.isNotEmpty()) {
-                        order.orderItems.forEach { item ->
-                            val itemTotal = item.pricePerUnit?.let { it * item.quantity }
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = item.name,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "Qty: ${item.quantity} / ${item.unit}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        if (item.pricePerUnit != null) {
-                                            Text(
-                                                text = "Rate: ₹${item.pricePerUnit}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    if (itemTotal != null) {
-                                        HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = "Subtotal:",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                            Text(
-                                                text = "₹${"%.2f".format(itemTotal)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        Text(
-                            text = order.items,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-
-                    // Total Amount
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Total Amount:",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "₹${"%.2f".format(order.amount)}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { showInvoiceDialog = false },
-                    modifier = Modifier.testTag("close_invoice_dialog_button")
-                ) {
-                    Text("Close")
-                }
-            }
-        )
-    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -2552,7 +2309,26 @@ fun PurchaseOrderItemCard(
                         }
 
                         Button(
-                            onClick = { showInvoiceDialog = true },
+                            onClick = {
+                                val rawUrl = order.invoiceUrl
+                                if (!rawUrl.isNullOrBlank()) {
+                                    try {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl)).apply {
+                                            setPackage("com.android.chrome")
+                                        }
+                                        context.startActivity(intent)
+                                    } catch (e: Exception) {
+                                        try {
+                                            val fallbackIntent = Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))
+                                            context.startActivity(fallbackIntent)
+                                        } catch (ex: Exception) {
+                                            Toast.makeText(context, "Cannot open invoice link", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                } else {
+                                    Toast.makeText(context, "Invoice URL not available", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             modifier = Modifier.testTag("view_invoice_button_${order.id}"),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)

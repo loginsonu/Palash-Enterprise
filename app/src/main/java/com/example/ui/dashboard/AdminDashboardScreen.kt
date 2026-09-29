@@ -45,6 +45,7 @@ import com.example.data.repository.SupplierStore
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import androidx.compose.ui.tooling.preview.Preview
+import com.example.data.local.UserSessionDataStore
 import com.example.ui.theme.MyApplicationTheme
 import com.example.data.repository.ProductRepositoryImpl
 import com.example.data.repository.PurchaseOrderRepositoryImpl
@@ -69,12 +70,13 @@ fun AdminDashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    
+    var showLogoutDialog by remember { mutableStateOf(false) }
     // Collecting states from the ViewModel
     val screenState by viewModel.screenState.collectAsState()
     val productsList = screenState.products
     val purchaseOrders = screenState.purchaseOrders
     val supplierProfile = screenState.supplierProfile
+    val isLoading = screenState.isLoading
 
     // Screen-level state
     var selectedTab by remember { mutableStateOf(0) } // 0 = My Products, 1 = Purchase Orders
@@ -113,6 +115,42 @@ fun AdminDashboardScreen(
         viewModel.refreshPurchaseOrders()
     }
 
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showLogoutDialog = false
+            },
+            title = {
+                Text(
+                    text = "Logout",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text("Are you sure you want to logout?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutDialog = false
+                        onLogout()
+                    }
+                ) {
+                    Text("Logout")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutDialog = false
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -133,6 +171,22 @@ fun AdminDashboardScreen(
                     }
                 },
                 actions = {
+                    //refresh product and purchase order
+                    IconButton(
+                        onClick = {
+                            viewModel.refreshProducts()
+                            viewModel.refreshPurchaseOrders()
+                        },
+                        modifier = Modifier.testTag("profile_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Refresh Product and purchase order",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+
                     // Profile Icon Button - Extremely clean and native UI placement
                     IconButton(
                         onClick = { showProfileDialog = true },
@@ -146,7 +200,7 @@ fun AdminDashboardScreen(
                         )
                     }
                     IconButton(
-                        onClick = onLogout,
+                        onClick = {showLogoutDialog = true},
                         modifier = Modifier.testTag("logout_button")
                     ) {
                         Icon(
@@ -376,7 +430,14 @@ fun AdminDashboardScreen(
                             }
                         }
 
-                        if (filteredProducts.isEmpty()) {
+                        if (isLoading) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        } else if (filteredProducts.isEmpty()) {
                             EmptyStateView(
                                 title = "No Products Found",
                                 subtitle = "No products match your search or filter parameters."
@@ -572,7 +633,11 @@ fun AdminDashboardScreen(
                                             normalizedStatus.equals(selectedPOStatusFilter, ignoreCase = true)
 
                                     matchesSearch && matchesStatus
-                                }
+                                } .sortedWith(
+                                    compareByDescending<PurchaseOrder> {
+                                        it.id.substringAfterLast("-").toLongOrNull() ?: 0L
+                                    }
+                                    )
                                 .sortedBy { po ->
                                     val rawStatus = po.status.trim()
                                     when {
@@ -586,8 +651,15 @@ fun AdminDashboardScreen(
                                     }
                                 }
                         }
-
-                        if (filteredAndSortedPOs.isEmpty()) {
+                        if (isLoading) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                        else if (filteredAndSortedPOs.isEmpty()) {
                             EmptyStateView(
                                 title = "No Purchase Orders Found",
                                 subtitle = if (purchaseOrders.isEmpty()) "You will see purchase orders assigned to you by procurement here." else "No purchase orders match your search or filter parameters."
@@ -987,7 +1059,7 @@ fun ProductItemCard(
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = "MRP",
+                            text = "Final Price",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2402,8 +2474,12 @@ fun EmptyStateView(title: String, subtitle: String) {
 @Preview(showBackground = true)
 @Composable
 fun AdminDashboardScreenPreview() {
+    val context = LocalContext.current
     val productRepository = ProductRepositoryImpl()
-    val purchaseOrderRepository = PurchaseOrderRepositoryImpl()
+    val purchaseOrderRepository = PurchaseOrderRepositoryImpl( userSessionDataStore = UserSessionDataStore(
+        context
+    )
+    )
 
     val getProductsUseCase = GetProductsUseCase(productRepository)
     val refreshProductsUseCase = RefreshProductsUseCase(productRepository)

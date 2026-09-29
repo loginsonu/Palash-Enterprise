@@ -14,6 +14,11 @@ enum class UserRole(val displayName: String) {
 
 data class User(
     val username: String,
+    val phoneNumber: String,
+    val gstNumber: String,
+    val bankName:String,
+    val bankAccount:String,
+    val bankIfsc:String,
     val role: UserRole,
     val fullName: String,
     val email: String,
@@ -22,3 +27,4 @@ data class User(
     val id: Int? = null,
     val branch: String = "Main Branch"
 ) : Serializable
+

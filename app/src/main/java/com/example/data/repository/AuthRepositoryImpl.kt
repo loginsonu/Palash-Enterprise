@@ -1,20 +1,27 @@
 package com.example.data.repository
 
+import android.content.Context
 import com.example.data.api.AuthApiService
 import com.example.data.api.RetrofitClient
+import com.example.data.api.model.FCMTokenGenerationRequest
+import com.example.data.api.model.FcmTokenRegisterResponse
 import com.example.data.api.model.LoginRequest
 import com.example.data.api.model.LoginResponse
+import com.example.data.local.UserSessionDataStore
 import com.example.domain.model.User
 import com.example.domain.model.UserRole
 import com.example.domain.repository.AuthRepository
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
 class AuthRepositoryImpl(
+    private val context: Context,
     private val apiService: AuthApiService = RetrofitClient.authApiService
 ) : AuthRepository {
+    private val userSessionDataStore = UserSessionDataStore(context)
 
     override suspend fun login(
         userRole: UserRole,
@@ -51,8 +58,15 @@ class AuthRepositoryImpl(
                         email = email,
                         address = address,
                         status = status,
-                        id = supplier?.id
+                        id = supplier?.id,
+                        phoneNumber = mobileNumber,
+                        gstNumber = "GSTIN-27AABCP1234F1Z5",
+                        bankName = bankName,
+                        bankAccount = bankAccount,
+                        bankIfsc = bankIfsc
                     )
+
+                    userSessionDataStore.saveUser(user)
 
                     // Update SupplierStore supplierId and profile so profile & products reflect fetched API data
                     SupplierStore.setCurrentSupplierId(supplier?.id)
@@ -83,6 +97,49 @@ class AuthRepositoryImpl(
         } catch (e: Exception) {
             Result.failure(Exception(e.localizedMessage ?: "Failed to connect to login API server"))
         }
+    }
+
+
+    override suspend fun registerFCMToken(
+        token: String,
+        userId: Int,
+        deviceName: String
+    ): Result<FcmTokenRegisterResponse> = withContext(Dispatchers.IO) {
+
+        try {
+            val response = apiService.registerDevice(
+                FCMTokenGenerationRequest(
+                    supplierId = userId,
+                    fcmToken = token,
+                    deviceName = deviceName
+                )
+            )
+
+            if (response.isSuccessful) {
+                val response = response.body()
+                if (response != null && response.success) {
+
+                    val finalResponse = FcmTokenRegisterResponse(
+                        success = true,
+                        message = response.message
+                    )
+                    Result.success(finalResponse)
+                } else {
+                    val errorMessage = response?.message ?: "token registration failed at server"
+                    Result.failure(Exception(errorMessage))
+                }
+            } else {
+                val errorBodyString = response.errorBody()?.string()
+                val parsedErrorMessage = parseErrorMessage(errorBodyString) ?: "token registration failed at server with code ${response.code()}"
+                Result.failure(Exception(parsedErrorMessage))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(e.localizedMessage ?: "Failed to connect API server"))
+        }
+    }
+
+    override fun getCurrentUser(): Flow<User?> {
+        return userSessionDataStore.currentUser
     }
 
     private fun parseErrorMessage(errorJson: String?): String? {

@@ -8,3 +8,9 @@ data class LoginRequest(
     @Json(name = "mobileNumber") val mobileNumber: String,
     @Json(name = "password") val password: String
 )
+
+data class FCMTokenGenerationRequest(
+    val supplierId: Int? = null,
+    val fcmToken: String? = null,
+    val deviceName: String? = null
+)

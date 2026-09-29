@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "786142827078",
+    "project_id": "palashenterprise-8fc8a",
+    "storage_bucket": "palashenterprise-8fc8a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:786142827078:android:8e7ce0c17c8b41bd577047",
+        "android_client_info": {
+          "package_name": "com.aistudio.palashenterprise.xkpdwy"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDIM3iQUkKXt6RdB_5Jq64jwjXio83m920"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

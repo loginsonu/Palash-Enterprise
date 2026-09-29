@@ -1,5 +1,7 @@
 package com.example.di
 
+import android.content.Context
+import com.example.data.local.UserSessionDataStore
 import com.example.data.repository.AuthRepositoryImpl
 import com.example.data.repository.ProductRepositoryImpl
 import com.example.data.repository.PurchaseOrderRepositoryImpl
@@ -28,9 +30,11 @@ interface AppContainer {
     val updateStockUseCase: UpdateStockUseCase
 }
 
-class AppContainerImpl : AppContainer {
+class AppContainerImpl(
+    private val context: Context
+) : AppContainer {
     override val authRepository: AuthRepository by lazy {
-        AuthRepositoryImpl()
+        AuthRepositoryImpl(context)
     }
     override val loginUseCase: LoginUseCase by lazy {
         LoginUseCase(authRepository)
@@ -39,7 +43,9 @@ class AppContainerImpl : AppContainer {
         ProductRepositoryImpl()
     }
     override val purchaseOrderRepository: PurchaseOrderRepository by lazy {
-        PurchaseOrderRepositoryImpl()
+        PurchaseOrderRepositoryImpl(
+            userSessionDataStore = UserSessionDataStore(context)
+        )
     }
     override val getProductsUseCase: GetProductsUseCase by lazy {
         GetProductsUseCase(productRepository)

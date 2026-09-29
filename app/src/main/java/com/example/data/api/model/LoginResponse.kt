@@ -9,3 +9,9 @@ data class LoginResponse(
     @Json(name = "message") val message: String?,
     @Json(name = "supplier") val supplier: SupplierDto?
 )
+
+
+data class FcmTokenRegisterResponse(
+     val success: Boolean,
+    val message: String?
+)

@@ -1,5 +1,6 @@
 package com.example.ui.dashboard
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -8,6 +9,7 @@ import com.example.domain.model.PurchaseOrder
 import com.example.domain.model.SupplierProfile
 import com.example.domain.model.TimelineItem
 import com.example.domain.usecase.*
+import com.example.firebase.DashboardEventBus
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -23,7 +25,9 @@ data class DashboardScreenState(
     val products: List<Product> = emptyList(),
     val purchaseOrders: List<PurchaseOrder> = emptyList(),
     val supplierProfile: SupplierProfile = SupplierProfile("", "", "", "", "", "", "", "", ""),
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val isRefreshingProducts: Boolean = false,
+    val isRefreshingPurchaseOrders: Boolean = false
 )
 
 class DashboardViewModel(
@@ -41,32 +45,76 @@ class DashboardViewModel(
     private val getSupplierTimelineUseCase: GetSupplierTimelineUseCase,
     private val updateStockUseCase: UpdateStockUseCase
 ) : ViewModel() {
-
+    private val _isLoading = MutableStateFlow(false)
     init {
       //  refreshProducts()
+        viewModelScope.launch {
+
+            DashboardEventBus.newOrderEvent.collect { orderNo ->
+
+                Log.d(
+                    "DashboardVM",
+                    "New order received: $orderNo"
+                )
+
+                refreshProducts()
+
+                refreshPurchaseOrders()
+            }
+        }
     }
 
     fun refreshProducts(supplierId: Int? = null) {
         viewModelScope.launch {
-            refreshProductsUseCase(supplierId)
+            _isLoading.value = true
+
+            try {
+                val result = refreshProductsUseCase(supplierId)
+
+                result.onSuccess { products ->
+                    // Products are already updated through your products Flow,
+                    // assuming repository/use case updates the local data.
+                }.onFailure { error ->
+                    _errorFlow.emit(
+                        error.message ?: "Failed to refresh products"
+                    )
+                }
+            } finally {
+                _isLoading.value = false
+            }
         }
     }
 
     fun refreshPurchaseOrders(supplierId: Int? = null) {
         viewModelScope.launch {
-            refreshPurchaseOrdersUseCase(supplierId)
+            _isLoading.value = true
+            try {
+                val result=refreshPurchaseOrdersUseCase(supplierId)
+                result.onSuccess { products ->
+                    // Products are already updated through your products Flow,
+                    // assuming repository/use case updates the local data.
+                }.onFailure { error ->
+                    _errorFlow.emit(
+                        error.message ?: "Failed to refresh products"
+                    )
+                }
+            }finally {
+                _isLoading.value = false
+            }
         }
     }
 
     val screenState: StateFlow<DashboardScreenState> = combine(
         getProductsUseCase(),
         getPurchaseOrdersUseCase(),
-        getSupplierProfileUseCase()
-    ) { products, purchaseOrders, supplierProfile ->
+        getSupplierProfileUseCase(),
+        _isLoading
+    ) { products, purchaseOrders, supplierProfile,isLoading  ->
         DashboardScreenState(
             products = products,
             purchaseOrders = purchaseOrders,
-            supplierProfile = supplierProfile
+            supplierProfile = supplierProfile,
+            isLoading = isLoading
         )
     }.stateIn(
         scope = viewModelScope,

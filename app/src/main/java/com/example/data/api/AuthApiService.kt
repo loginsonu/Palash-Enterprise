@@ -1,5 +1,7 @@
 package com.example.data.api
 
+import com.example.data.api.model.FCMTokenGenerationRequest
+import com.example.data.api.model.FcmTokenRegisterResponse
 import com.example.data.api.model.LoginRequest
 import com.example.data.api.model.LoginResponse
 import retrofit2.Response
@@ -14,4 +16,10 @@ interface AuthApiService {
     )
     @POST("api/SupplierLogin/login")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
+
+
+    @POST("api/Notification/RegisterDevice")
+    suspend fun registerDevice(
+        @Body request: FCMTokenGenerationRequest
+    ): Response<FcmTokenRegisterResponse>
 }

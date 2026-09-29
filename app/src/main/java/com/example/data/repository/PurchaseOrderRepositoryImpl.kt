@@ -9,6 +9,7 @@ import com.example.data.api.model.UpdateProfileRequestDto
 import com.example.data.api.model.UpdateProfileResponseDto
 import com.example.data.api.model.UpdateSupplierOrderRequestDto
 import com.example.data.api.model.UpdateSupplierOrderResponseDto
+import com.example.data.local.UserSessionDataStore
 import com.example.domain.model.PurchaseOrder as DomainPurchaseOrder
 import com.example.domain.model.SupplierProfile as DomainSupplierProfile
 import com.example.domain.repository.PurchaseOrderRepository
@@ -22,7 +23,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 
-class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
+class PurchaseOrderRepositoryImpl(
+    private val userSessionDataStore: UserSessionDataStore
+) : PurchaseOrderRepository {
     private val scope = CoroutineScope(Dispatchers.Default)
     private val apiService: ProductApiService = RetrofitClient.productApiService
 
@@ -149,9 +152,20 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
         )
     }
 
-    override suspend fun updateProfile(updated: DomainSupplierProfile): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun updateProfile(
+        updated: DomainSupplierProfile
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+
         try {
-            val cleanMobile = updated.phone.replace("+91", "").replace(" ", "").trim().ifEmpty { updated.phone.trim() }
+
+            val cleanMobile = updated.phone
+                .replace("+91", "")
+                .replace(" ", "")
+                .trim()
+                .ifEmpty {
+                    updated.phone.trim()
+                }
+
             val req = UpdateProfileRequestDto(
                 mobile = cleanMobile,
                 email = updated.email,
@@ -160,29 +174,82 @@ class PurchaseOrderRepositoryImpl : PurchaseOrderRepository {
                 accountNo = updated.bankAccount,
                 ifscCode = updated.bankIfsc
             )
+
             val response = apiService.updateSupplierProfile(req)
             val body = response.body()
+
             if (response.isSuccessful && body != null) {
+
                 if (body.success == true) {
-                    SupplierStore.updateProfile(updated.toData())
+
+                    // 1. Update current in-memory profile
+                    SupplierStore.updateProfile(
+                        updated.toData()
+                    )
+
+                    // 2. Update profile in DataStore
+                    userSessionDataStore.updateProfile(
+                        email = updated.email,
+                        address = updated.address,
+                        phoneNumber = updated.phone,
+                        bankName = updated.bankName,
+                        bankAccount = updated.bankAccount,
+                        bankIfsc = updated.bankIfsc
+                    )
+
                     Result.success(Unit)
+
                 } else {
-                    Result.failure(Exception(body.message ?: "Failed to update profile."))
+
+                    Result.failure(
+                        Exception(
+                            body.message
+                                ?: "Failed to update profile."
+                        )
+                    )
                 }
+
             } else {
+
                 val errorMsg = try {
-                    val errStr = response.errorBody()?.string()
-                    if (!errStr.isNullOrBlank() && errStr.contains("message")) {
-                        val adapter = RetrofitClient.moshi.adapter(UpdateProfileResponseDto::class.java)
+
+                    val errStr =
+                        response.errorBody()?.string()
+
+                    if (
+                        !errStr.isNullOrBlank() &&
+                        errStr.contains("message")
+                    ) {
+
+                        val adapter =
+                            RetrofitClient.moshi
+                                .adapter(
+                                    UpdateProfileResponseDto::class.java
+                                )
+
                         adapter.fromJson(errStr)?.message
-                    } else null
+
+                    } else {
+                        null
+                    }
+
                 } catch (e: Exception) {
                     null
                 } ?: "Error ${response.code()}: ${response.message()}"
-                Result.failure(Exception(errorMsg))
+
+                Result.failure(
+                    Exception(errorMsg)
+                )
             }
+
         } catch (e: Exception) {
-            Result.failure(Exception(e.localizedMessage ?: "Network error updating profile"))
+
+            Result.failure(
+                Exception(
+                    e.localizedMessage
+                        ?: "Network error updating profile"
+                )
+            )
         }
     }
 

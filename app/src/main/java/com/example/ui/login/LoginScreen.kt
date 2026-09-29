@@ -2,6 +2,7 @@ package com.example.ui.login
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -24,8 +25,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,9 +41,13 @@ import androidx.compose.ui.unit.sp
 import com.example.domain.model.User
 import com.example.domain.model.UserRole
 import androidx.compose.ui.tooling.preview.Preview
+import com.example.R
+import com.example.data.api.model.FcmTokenRegisterResponse
 import com.example.ui.theme.MyApplicationTheme
 import com.example.domain.repository.AuthRepository
 import com.example.domain.usecase.LoginUseCase
+import com.example.firebase.FcmTokenManager
+import kotlinx.coroutines.flow.Flow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,6 +62,7 @@ fun LoginScreen(
     val password = screenState.password
     val isPasswordVisible = screenState.isPasswordVisible
     val uiState = screenState.loginUiState
+    val context = LocalContext.current
 
     val focusManager = LocalFocusManager.current
     var isDropdownExpanded by remember { mutableStateOf(false) }
@@ -67,6 +75,15 @@ fun LoginScreen(
             onNavigateToAdminDashboard(user)
         }
     }
+
+//    if(uiState is LoginUiState.LoadingSession)
+//   Box(
+//       modifier = Modifier.fillMaxSize().background(Color.White)
+//   ){
+//       CircularProgressIndicator(
+//           modifier = Modifier.align(Alignment.Center)
+//       )
+//   }
 
     // Gorgeous Geometric balanced theme container
     Box(
@@ -94,29 +111,10 @@ fun LoginScreen(
                     .background(Color(0xFF005FB0)),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.size(36.dp)) {
-                    val width = size.width
-                    val height = size.height
-
-                    // Sleek geometric overlapping corporate symbol
-                    // Rounded outer rect
-                    drawArc(
-                        color = Color.White,
-                        startAngle = -90f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                    )
-
-                    // Abstract vertical dividing line matching the design logo
-                    drawLine(
-                        color = Color.White,
-                        start = Offset(width * 0.35f, height * 0.15f),
-                        end = Offset(width * 0.35f, height * 0.85f),
-                        strokeWidth = 3.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
+                Image(
+                    painter = painterResource(R.drawable.palash_launcher_icon),
+                    contentDescription = null
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -404,11 +402,24 @@ fun LoginScreenPreview() {
             username: String,
             password: String
         ): Result<User> {
-            return Result.success(User("demo", UserRole.SUPPLIER, "Demo User", "demo@example.com"))
+            return Result.success(User("demo", "", "Demo User", "demo@example.com","","",
+                UserRole.SUPPLIER,"",""))
         }
 
         override suspend fun getDemoCredentials(role: UserRole): Pair<String, String> {
             return "demo" to "1234"
+        }
+
+        override suspend fun registerFCMToken(
+            token: String,
+            userId: Int,
+            deviceName: String
+        ): Result<FcmTokenRegisterResponse> {
+            TODO("Not yet implemented")
+        }
+
+        override fun getCurrentUser(): Flow<User?> {
+            TODO("Not yet implemented")
         }
     }
     val mockLoginUseCase = LoginUseCase(mockAuthRepository)

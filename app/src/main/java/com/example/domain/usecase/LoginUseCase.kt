@@ -1,8 +1,10 @@
 package com.example.domain.usecase
 
+import com.example.data.api.model.FcmTokenRegisterResponse
 import com.example.domain.model.User
 import com.example.domain.model.UserRole
 import com.example.domain.repository.AuthRepository
+import kotlinx.coroutines.flow.Flow
 
 class LoginUseCase(private val authRepository: AuthRepository) {
 
@@ -24,5 +26,16 @@ class LoginUseCase(private val authRepository: AuthRepository) {
 
     suspend fun getDemoCredentials(role: UserRole): Pair<String, String> {
         return authRepository.getDemoCredentials(role)
+    }
+
+    fun getCurrentUser(): Flow<User?> {
+        return authRepository.getCurrentUser()
+    }
+
+    suspend fun registerFCMToken(
+        token:String,
+        userId: Int
+    ): Result<FcmTokenRegisterResponse>{
+        return authRepository.registerFCMToken(token,userId)
     }
 }
